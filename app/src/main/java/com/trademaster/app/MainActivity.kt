@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.trademaster.app.ui.AdminScreen
 import com.trademaster.app.ui.ChartScreen
 import com.trademaster.app.ui.CoinListScreen
 import com.trademaster.app.ui.HxTheme
@@ -40,6 +41,7 @@ private fun Root(vm: MainVM) {
         when (screen) {
             Screen.Login -> LoginScreen(vm)
             Screen.Market -> MarketScreen(vm)
+            Screen.Admin -> AdminScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)
