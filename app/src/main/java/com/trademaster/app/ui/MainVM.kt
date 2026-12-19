@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trademaster.app.data.Admin
 import com.trademaster.app.data.Auth
+import com.trademaster.app.data.ManagedUser
 import com.trademaster.app.data.AuthException
 import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Login : Screen
     data object Market : Screen
+    data object Admin : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -84,6 +87,17 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("tm", 0)
 
+    // owner admin panel
+    var adminUsers by mutableStateOf<List<ManagedUser>>(emptyList())
+        private set
+    var adminBusy by mutableStateOf(false)
+        private set
+    var adminMessage by mutableStateOf<String?>(null)
+        private set
+    /** The ID and password just made, shown once so the owner can share them. */
+    var created by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
     private var live: LiveKline? = null
     private var chartJob: Job? = null
     private var buffer = ArrayList<Candle>()
@@ -95,6 +109,16 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             val u = Auth.restore()
             if (u != null) { user = u; screen = Screen.Market }
             restoring = false
+        }
+        // While the app runs, check now and then that the ID is still on and not expired.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(10 * 60 * 1000L)
+                val u = user ?: continue
+                if (u.uid == "preview") continue
+                val problem = Auth.recheck()
+                if (problem != null) { logout(); message = problem }
+            }
         }
     }
 
@@ -135,17 +159,58 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s !is Screen.Chart) stopChart()
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
+        if (s is Screen.Admin) loadAdmin()
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
+            Screen.Admin -> open(Screen.Market)
             is Screen.Chart -> open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
             Screen.StrategyList -> open(Screen.Market)
             else -> {}
         }
     }
+
+    fun loadAdmin() {
+        if (user?.owner != true) return
+        adminBusy = true
+        viewModelScope.launch {
+            try { adminUsers = Admin.list() } catch (e: Exception) { adminMessage = "Could not load the list. Check the rules and internet." }
+            adminBusy = false
+        }
+    }
+
+    fun adminCreate(username: String, password: String, days: Int?) {
+        if (user?.owner != true || adminBusy) return
+        adminBusy = true
+        adminMessage = null
+        viewModelScope.launch {
+            try {
+                Admin.create(getApplication(), username, password, days)
+                created = username.trim() to password
+                adminUsers = Admin.list()
+            } catch (e: AuthException) {
+                adminMessage = e.message
+            } catch (e: Exception) {
+                adminMessage = "Could not save. Check the Firestore rules and internet."
+            }
+            adminBusy = false
+        }
+    }
+
+    fun adminAction(block: suspend () -> Unit) {
+        if (user?.owner != true || adminBusy) return
+        adminBusy = true
+        adminMessage = null
+        viewModelScope.launch {
+            try { block(); adminUsers = Admin.list() } catch (e: Exception) { adminMessage = "That did not work. Try again." }
+            adminBusy = false
+        }
+    }
+
+    fun dismissCreated() { created = null }
 
     fun loadCoins() {
         coinsLoading = true

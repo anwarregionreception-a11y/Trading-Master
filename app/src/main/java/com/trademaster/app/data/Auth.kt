@@ -52,6 +52,16 @@ object Auth {
         null
     }
 
+    /** For a running app: a message if the ID was switched off or ran out, otherwise null (also null when offline). */
+    suspend fun recheck(): String? = try {
+        check()
+        null
+    } catch (e: AuthException) {
+        e.message
+    } catch (e: Exception) {
+        null
+    }
+
     fun logout() {
         try { FirebaseAuth.getInstance().signOut() } catch (_: Exception) { }
     }

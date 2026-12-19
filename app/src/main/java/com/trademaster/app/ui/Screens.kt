@@ -132,6 +132,10 @@ fun MarketScreen(vm: MainVM) {
             MarketCard("FOREX", "Currency pairs. Being prepared, not available yet.", Hx.dim) {
                 vm.say("Forex is not ready yet. Use Crypto for now.")
             }
+            if (vm.user?.owner == true) {
+                Spacer(Modifier.height(14.dp))
+                MarketCard("ADMIN PANEL", "Make IDs, set how long they work, switch them off.", Hx.cyan) { vm.open(Screen.Admin) }
+            }
             vm.message?.let {
                 Spacer(Modifier.height(14.dp))
                 T("! $it", Hx.amber, 13.sp, modifier = Modifier.clickable { vm.clearMessage() })
