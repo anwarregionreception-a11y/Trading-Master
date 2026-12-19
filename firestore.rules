@@ -1,10 +1,10 @@
 rules_version = '2';
-// Replace OWNER_UID_HERE with the owner's Firebase UID (Authentication > Users > User UID), then publish.
+// Replace q4FXI3zbNqbzTm9SUGopjj4ol7n1 with the owner's Firebase UID (Authentication > Users > User UID), then publish.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function owner() {
-      return request.auth != null && request.auth.uid == 'OWNER_UID_HERE';
+      return request.auth != null && request.auth.uid == 'q4FXI3zbNqbzTm9SUGopjj4ol7n1';
     }
 
     // A signed in account only gets data when the owner created a record for it that is on and not expired.
