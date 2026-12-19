@@ -167,11 +167,19 @@ fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)?) {
 
 @Composable
 fun StrategyListScreen(vm: MainVM) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim().lowercase()
+    val shown = Strategies.all.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.id.toString() == q }
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> STRATEGIES", "Pick one of the 20 most used strategies", onBack = { vm.back() })
+        TopBar("> STRATEGIES", "Pick one of ${Strategies.all.size} strategies. You can change it inside the chart.", onBack = { vm.back() })
+        OutlinedTextField(
+            value = query, onValueChange = { query = it.take(24) }, singleLine = true, textStyle = monoStyle,
+            label = { T("search strategy", Hx.dim, 12.sp) }, colors = hxFieldColors(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        )
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Strategies.all) { s -> StrategyRow(s) { vm.open(Screen.CoinList(s.id)) } }
-            item { T("Our own selection of widely used strategies. There is no official ranking.", Hx.dim, 11.sp, modifier = Modifier.padding(8.dp)) }
+            items(shown, key = { it.id }) { s -> StrategyRow(s) { vm.open(Screen.CoinList(s.id)) } }
+            item { T("Our own selection of widely used strategies. There is no official ranking. The Ranking tab inside a chart orders them by real results on that coin.", Hx.dim, 11.sp, modifier = Modifier.padding(8.dp)) }
         }
     }
 }

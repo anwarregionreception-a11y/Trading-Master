@@ -2,6 +2,7 @@ package com.trademaster.app.ui
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -19,7 +20,13 @@ import com.trademaster.app.engine.Strategy
 import com.trademaster.app.engine.StrategyResult
 import com.trademaster.app.engine.Summary
 import com.trademaster.app.engine.Signals
+import com.trademaster.app.engine.Combo
+import com.trademaster.app.engine.Rank
+import com.trademaster.app.engine.Ranking
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 
 sealed interface Screen {
@@ -66,12 +73,24 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     var chart by mutableStateOf(ChartState())
         private set
 
+    /** The strategy shown on the open chart (can be changed inside the chart). */
+    var chartStrategyId by mutableIntStateOf(1)
+        private set
+    var combos by mutableStateOf<List<Combo>>(emptyList())
+        private set
+    /** null while the ranking is being calculated. */
+    var ranking by mutableStateOf<List<Rank>?>(null)
+        private set
+
+    private val prefs = app.getSharedPreferences("tm", 0)
+
     private var live: LiveKline? = null
     private var chartJob: Job? = null
     private var buffer = ArrayList<Candle>()
     private var lastCompute = 0L
 
     init {
+        combos = loadCombos()
         viewModelScope.launch {
             val u = Auth.restore()
             if (u != null) { user = u; screen = Screen.Market }
@@ -146,23 +165,68 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         startChart(s.strategyId, s.symbol, interval)
     }
 
-    private fun strategy(id: Int): Strategy = Strategies.byId(id)
+    fun resolve(id: Int): Strategy =
+        if (id >= 1000) combos.firstOrNull { it.id == id } ?: Strategies.byId(1) else Strategies.byId(id)
+
+    fun selectStrategy(id: Int) {
+        val s = screen as? Screen.Chart ?: return
+        chartStrategyId = id
+        screen = s.copy(strategyId = id)
+        recompute(force = true)
+    }
+
+    fun loadRanking() {
+        ranking = null
+        val snapshot = synchronized(this) { ArrayList(buffer) }
+        val strategies = Strategies.all + combos
+        viewModelScope.launch(Dispatchers.Default) { ranking = Ranking.rank(snapshot, strategies) }
+    }
+
+    fun saveCombo(ids: List<Int>, need: Int): Int {
+        val id = (combos.maxOfOrNull { it.id } ?: 1000) + 1
+        val combo = Combo(id, "MIX ${combos.size + 1}", ids, need)
+        combos = combos + combo
+        storeCombos()
+        return id
+    }
+
+    fun deleteCombo(id: Int) {
+        combos = combos.filter { it.id != id }
+        storeCombos()
+        if (chartStrategyId == id) selectStrategy(1)
+    }
+
+    private fun storeCombos() {
+        val arr = JSONArray()
+        for (c in combos) arr.put(JSONObject().put("id", c.id).put("name", c.name).put("need", c.need).put("ids", JSONArray(c.ids)))
+        prefs.edit().putString("combos", arr.toString()).apply()
+    }
+
+    private fun loadCombos(): List<Combo> = try {
+        val arr = JSONArray(prefs.getString("combos", "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val ids = o.getJSONArray("ids")
+            Combo(o.getInt("id"), o.getString("name"), List(ids.length()) { ids.getInt(it) }, o.getInt("need"))
+        }
+    } catch (e: Exception) { emptyList() }
 
     private fun startChart(strategyId: Int, symbol: String, interval: String) {
         stopChart()
+        chartStrategyId = strategyId
         chart = ChartState(symbol = symbol, interval = interval, loading = true)
         chartJob = viewModelScope.launch {
             try {
                 val data = Binance.candles(symbol, interval, 500)
                 buffer = ArrayList(data)
-                recompute(strategyId, force = true)
+                recompute(force = true)
                 live = LiveKline(symbol, interval, { candle, closed ->
                     synchronized(this@MainVM) {
                         val last = buffer.lastOrNull()
                         if (last != null && last.time == candle.time) buffer[buffer.size - 1] = candle
                         else if (last == null || candle.time > last.time) { buffer.add(candle); if (buffer.size > 1000) buffer.removeAt(0) }
                     }
-                    recompute(strategyId, force = closed)
+                    recompute(force = closed)
                 }, { ok -> chart = ChartState(chart.symbol, chart.interval, chart.candles, chart.result, chart.summary, chart.loading, chart.error, ok) }).also { it.start() }
             } catch (e: Exception) {
                 chart = ChartState(symbol = symbol, interval = interval, loading = false, error = "Could not load the chart. Check the internet.")
@@ -170,12 +234,12 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun recompute(strategyId: Int, force: Boolean) {
+    private fun recompute(force: Boolean) {
         val now = System.currentTimeMillis()
         if (!force && now - lastCompute < 700) return
         lastCompute = now
         val snapshot = synchronized(this) { ArrayList(buffer) }
-        val result = strategy(strategyId).run(snapshot)
+        val result = resolve(chartStrategyId).run(snapshot)
         val summary = Signals.summarize(snapshot, result.signals)
         val old = chart
         chart = ChartState(old.symbol, old.interval, snapshot, result, summary, false, null, old.live)

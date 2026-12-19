@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,8 +54,10 @@ private val INTERVALS = listOf("1m", "5m", "15m", "1h", "4h", "1d")
 
 @Composable
 fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
-    val strat = Strategies.byId(strategyId)
+    val strat = vm.resolve(vm.chartStrategyId)
     val st = vm.chart
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) StrategySheet(vm) { sheet = false }
     Column(Modifier.fillMaxSize().background(Hx.bg).verticalScroll(rememberScrollState())) {
         TopBar(symbol.removeSuffix("USDT") + " / USDT", strat.name, onBack = { vm.back() })
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -68,6 +71,20 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
                     contentAlignment = Alignment.Center,
                 ) { T(iv, if (on) Hx.neon else Hx.dim, 12.sp, bold = on) }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .border(1.dp, Hx.cyan, RoundedCornerShape(8.dp))
+                .background(Hx.cyan.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                .clickable { sheet = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                T("STRATEGY  (tap to change, rank or mix)", Hx.dim, 10.sp)
+                T(strat.name, Hx.cyan, 14.sp, bold = true)
+            }
+            T("▾", Hx.cyan, 20.sp, bold = true)
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {

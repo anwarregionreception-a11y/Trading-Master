@@ -11,7 +11,8 @@ class Combo(
     val need: Int,
     val window: Int = 3,
 ) : Strategy {
-    override val about: String get() = "Mix of ${ids.size} strategies. Signal when $need agree within $window candles."
+    override val about: String
+        get() = ids.joinToString(" + ") { Strategies.byId(it).name } + ". Signal when $need agree within $window candles."
 
     override fun run(candles: List<Candle>): StrategyResult {
         val ctx = Ctx(candles)
