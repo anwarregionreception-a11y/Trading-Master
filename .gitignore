@@ -1,0 +1,12 @@
+*.iml
+.gradle
+.kotlin
+/build
+/app/build
+/captures
+local.properties
+.env
+*.jks
+*.keystore.enc
+service-account*.json
+# google-services.json is added by the owner (it is not a password, but keep the repo clean)

@@ -1,0 +1,122 @@
+package com.trademaster.app.data
+
+import com.trademaster.app.engine.Candle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+data class Coin(
+    val symbol: String,
+    val base: String,
+    val price: Double,
+    val changePct: Double,
+    val quoteVolume: Double,
+)
+
+/** Binance public market data (no account and no key needed). */
+object Binance {
+    private val hosts = listOf("https://api.binance.com", "https://data-api.binance.vision")
+
+    private fun get(path: String): String {
+        var last: Exception? = null
+        for (host in hosts) {
+            try {
+                val c = URL(host + path).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 15000
+                if (c.responseCode in 200..299) return c.inputStream.bufferedReader().use { it.readText() }
+                last = IOException("HTTP ${c.responseCode}")
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IOException("No answer from the market server")
+    }
+
+    suspend fun candles(symbol: String, interval: String, limit: Int = 500): List<Candle> = withContext(Dispatchers.IO) {
+        val arr = JSONArray(get("/api/v3/klines?symbol=$symbol&interval=$interval&limit=$limit"))
+        List(arr.length()) { i ->
+            val k = arr.getJSONArray(i)
+            Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(5).toDouble())
+        }
+    }
+
+    /** Every USDT spot pair that is trading, biggest volume first. */
+    suspend fun coins(): List<Coin> = withContext(Dispatchers.IO) {
+        val arr = JSONArray(get("/api/v3/ticker/24hr"))
+        val out = ArrayList<Coin>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val sym = o.getString("symbol")
+            if (!sym.endsWith("USDT")) continue
+            val base = sym.removeSuffix("USDT")
+            if (base.isEmpty() || base.endsWith("UP") || base.endsWith("DOWN") || base.endsWith("BULL") || base.endsWith("BEAR")) continue
+            val price = o.optString("lastPrice", "0").toDoubleOrNull() ?: 0.0
+            if (price <= 0.0) continue
+            out.add(Coin(sym, base, price, o.optString("priceChangePercent", "0").toDoubleOrNull() ?: 0.0, o.optString("quoteVolume", "0").toDoubleOrNull() ?: 0.0))
+        }
+        out.sortedByDescending { it.quoteVolume }
+    }
+}
+
+/** Live candle updates over a WebSocket. Reconnects by itself if the connection drops. */
+class LiveKline(
+    private val symbol: String,
+    private val interval: String,
+    private val onCandle: (Candle, Boolean) -> Unit,
+    private val onStatus: (Boolean) -> Unit,
+) {
+    private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    @Volatile private var stopped = false
+    @Volatile private var socket: WebSocket? = null
+
+    fun start() = connect()
+
+    fun stop() {
+        stopped = true
+        socket?.cancel()
+        client.dispatcher.executorService.shutdown()
+    }
+
+    private fun retry() {
+        onStatus(false)
+        if (stopped) return
+        Thread {
+            try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
+            if (!stopped) connect()
+        }.start()
+    }
+
+    private fun connect() {
+        if (stopped) return
+        val request = Request.Builder().url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@kline_$interval").build()
+        socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) = onStatus(true)
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val k = JSONObject(text).getJSONObject("k")
+                    val candle = Candle(
+                        k.getLong("t"), k.getString("o").toDouble(), k.getString("h").toDouble(),
+                        k.getString("l").toDouble(), k.getString("c").toDouble(), k.getString("v").toDouble(),
+                    )
+                    onCandle(candle, k.optBoolean("x", false))
+                } catch (_: Exception) {
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = retry()
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = retry()
+        })
+    }
+}

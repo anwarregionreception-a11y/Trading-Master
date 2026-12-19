@@ -1,0 +1,33 @@
+rules_version = '2';
+// Replace OWNER_UID_HERE with the owner's Firebase UID (Authentication > Users > User UID), then publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function owner() {
+      return request.auth != null && request.auth.uid == 'OWNER_UID_HERE';
+    }
+
+    // A signed in account only gets data when the owner created a record for it that is on and not expired.
+    function active() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.disabled != true
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.expiresAt == null
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.expiresAt > request.time);
+    }
+
+    match /users/{uid} {
+      allow read: if owner() || (request.auth != null && request.auth.uid == uid);
+      allow write: if owner();
+    }
+
+    match /signals/{id} {
+      allow read: if owner() || active();
+      allow write: if owner();
+    }
+
+    match /paper/{uid}/{doc=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && active();
+    }
+  }
+}
