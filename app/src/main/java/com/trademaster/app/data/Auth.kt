@@ -14,15 +14,19 @@ class AuthException(message: String) : Exception(message)
  */
 object Auth {
     private val usernameRule = Regex("^[A-Za-z0-9._-]{3,24}$")
+    private val emailRule = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
     fun emailFor(username: String) = username.trim().lowercase() + "@trademaster.app"
 
     suspend fun login(username: String, password: String): UserInfo {
         val u = username.trim()
-        if (!usernameRule.matches(u)) throw AuthException("ID must be 3-24 letters, digits or . _ -")
+        val isEmail = u.contains("@")
+        if (isEmail) {
+            if (!emailRule.matches(u)) throw AuthException("Enter your ID or a valid email")
+        } else if (!usernameRule.matches(u)) throw AuthException("ID must be 3-24 letters, digits or . _ -")
         if (password.isEmpty()) throw AuthException("Enter the password")
         try {
-            FirebaseAuth.getInstance().signInWithEmailAndPassword(emailFor(u), password).await2()
+            FirebaseAuth.getInstance().signInWithEmailAndPassword(if (isEmail) u.lowercase() else emailFor(u), password).await2()
             return check()
         } catch (e: AuthException) {
             throw e

@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -123,8 +125,28 @@ private fun SignalCards(candles: List<Candle>, last: Signal?, counts: Triple<Int
                         Level("TAKE PROFIT", last.tp, Hx.neon)
                         Level("STOP LOSS", last.sl, Hx.red)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    val now = candles.last().close
+                    val dir = if (last.side == Side.BUY) 1.0 else -1.0
+                    val pnl = (now - last.entry) / last.entry * 100.0 * dir
+                    val toTp = kotlin.math.abs(last.tp - last.entry) / last.entry * 100.0
+                    val toSl = kotlin.math.abs(last.sl - last.entry) / last.entry * 100.0
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            T("NOW (price move)", Hx.dim, 10.sp)
+                            T(String.format("%+.2f%%", pnl), if (pnl >= 0) Hx.neon else Hx.red, 15.sp, bold = true)
+                        }
+                        Column {
+                            T("TO TP", Hx.dim, 10.sp)
+                            T(String.format("+%.2f%%", toTp), Hx.neon, 14.sp, bold = true)
+                        }
+                        Column {
+                            T("TO SL", Hx.dim, 10.sp)
+                            T(String.format("-%.2f%%", toSl), Hx.red, 14.sp, bold = true)
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
-                    T("$ageBars candles ago · risk:reward 1:${Signals.REWARD_RISK.toInt()}", Hx.dim, 11.sp)
+                    T("$ageBars candles ago · risk:reward 1:${Signals.REWARD_RISK.toInt()} · tap a candle for details", Hx.dim, 11.sp)
                 }
             }
         }
@@ -175,7 +197,9 @@ private fun Candles(
 ) {
     var visible by remember { mutableFloatStateOf(70f) }
     var offset by remember { mutableFloatStateOf(0f) }
+    var selected by remember { mutableIntStateOf(-1) }
     val paint = remember { Paint().apply { typeface = Typeface.MONOSPACE; isAntiAlias = true } }
+    val timeFmt = remember { java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.US) }
     val n = candles.size
     Canvas(
         modifier
@@ -187,14 +211,30 @@ private fun Candles(
                     visible = (visible / zoom).coerceIn(20f, 250f)
                     offset = (offset + pan.x / cw).coerceIn(0f, max(0f, n - visible))
                 }
+            }
+            .pointerInput(n) {
+                detectTapGestures { pos ->
+                    val rightMargin = 70.dp.toPx()
+                    val count = min(visible.toInt(), n)
+                    if (count < 1) return@detectTapGestures
+                    val off = offset.toInt().coerceIn(0, max(0, n - count))
+                    val end = n - 1 - off
+                    val start = max(0, end - count + 1)
+                    val cw = (size.width - rightMargin) / count
+                    val idx = (start + (pos.x / cw).toInt()).coerceIn(start, end)
+                    selected = if (pos.x > size.width - rightMargin || selected == idx) -1 else idx
+                }
             },
     ) {
         if (n < 2) return@Canvas
         val rightMargin = 70.dp.toPx()
         val topPad = 12.dp.toPx()
-        val bottomPad = 12.dp.toPx()
+        val bottomPad = 8.dp.toPx()
         val chartW = size.width - rightMargin
-        val chartH = size.height - topPad - bottomPad
+        val totalH = size.height - topPad - bottomPad
+        val priceH = totalH * 0.82f
+        val volTop = topPad + priceH + totalH * 0.03f
+        val volH = totalH * 0.15f
         val count = min(visible.toInt(), n)
         val off = offset.toInt().coerceIn(0, max(0, n - count))
         val end = n - 1 - off
@@ -203,27 +243,47 @@ private fun Candles(
 
         var hi = Double.NEGATIVE_INFINITY
         var lo = Double.POSITIVE_INFINITY
-        for (i in start..end) { hi = max(hi, candles[i].high); lo = min(lo, candles[i].low) }
+        var maxVol = 0.0
+        for (i in start..end) { hi = max(hi, candles[i].high); lo = min(lo, candles[i].low); maxVol = max(maxVol, candles[i].volume) }
         val lastSig = signals.lastOrNull()
-        if (lastSig != null && Signals.outcome(candles, lastSig) == Outcome.OPEN) {
-            hi = max(hi, lastSig.tp.coerceAtLeast(lastSig.sl)); lo = min(lo, lastSig.tp.coerceAtMost(lastSig.sl))
+        val sigOpen = lastSig != null && Signals.outcome(candles, lastSig) == Outcome.OPEN
+        if (lastSig != null && sigOpen) {
+            hi = max(hi, max(lastSig.tp, lastSig.sl)); lo = min(lo, min(lastSig.tp, lastSig.sl))
         }
         val pad = (hi - lo) * 0.06
         hi += pad; lo -= pad
         if (hi <= lo) { hi = lo + 1.0 }
         fun x(i: Int) = (i - start + 0.5f) * cw
-        fun y(p: Double) = topPad + ((hi - p) / (hi - lo)).toFloat() * chartH
+        fun y(p: Double) = topPad + ((hi - p) / (hi - lo)).toFloat() * priceH
 
         paint.textSize = 10.sp.toPx()
-        // grid and price labels
+        val lastPrice = candles[n - 1].close
+        val priceY = if (end == n - 1) y(lastPrice) else -1000f
+
+        // grid and price labels (a label is skipped when it would sit under the price tag)
         for (g in 0..4) {
             val p = lo + (hi - lo) * g / 4.0
             val yy = y(p)
             drawLine(Color(0xFF0E2A1F), Offset(0f, yy), Offset(chartW, yy), 1f)
-            label(paint, fmtPrice(p), chartW + 4.dp.toPx(), yy + 3.dp.toPx(), 0xFF6E9C88.toInt())
+            if (kotlin.math.abs(yy - priceY) > 16.dp.toPx()) label(paint, fmtPrice(p), chartW + 4.dp.toPx(), yy + 3.dp.toPx(), 0xFF6E9C88.toInt())
+        }
+        // volume bars
+        val bodyW = max(1.5f, cw * 0.68f)
+        if (maxVol > 0) for (i in start..end) {
+            val k = candles[i]
+            val col = (if (k.close >= k.open) Hx.neon else Hx.red).copy(alpha = 0.35f)
+            val hgt = (k.volume / maxVol).toFloat() * volH
+            drawRect(col, Offset(x(i) - bodyW / 2, volTop + volH - hgt), androidx.compose.ui.geometry.Size(bodyW, max(1f, hgt)))
+        }
+        // zones of the open signal
+        if (lastSig != null && sigOpen) {
+            val from = max(0f, x(max(lastSig.index, start)))
+            val tpTop = min(y(lastSig.entry), y(lastSig.tp)); val tpBot = max(y(lastSig.entry), y(lastSig.tp))
+            val slTop = min(y(lastSig.entry), y(lastSig.sl)); val slBot = max(y(lastSig.entry), y(lastSig.sl))
+            drawRect(Hx.neon.copy(alpha = 0.07f), Offset(from, tpTop), androidx.compose.ui.geometry.Size(chartW - from, tpBot - tpTop))
+            drawRect(Hx.red.copy(alpha = 0.07f), Offset(from, slTop), androidx.compose.ui.geometry.Size(chartW - from, slBot - slTop))
         }
         // candles
-        val bodyW = max(1.5f, cw * 0.68f)
         for (i in start..end) {
             val k = candles[i]
             val up = k.close >= k.open
@@ -245,8 +305,9 @@ private fun Candles(
             }
             drawPath(path, Color(o.color), style = Stroke(width = 2f))
         }
-        // signal markers
+        // signal markers with BUY / SELL text
         val tri = min(14.dp.toPx(), max(6.dp.toPx(), cw * 0.9f))
+        val showText = cw > 7.dp.toPx()
         for (s in signals) {
             if (s.index < start || s.index > end) continue
             val k = candles[s.index]
@@ -256,14 +317,16 @@ private fun Candles(
                 val base = y(k.low) + 4.dp.toPx()
                 p.moveTo(cx, base); p.lineTo(cx - tri / 2, base + tri); p.lineTo(cx + tri / 2, base + tri); p.close()
                 drawPath(p, Hx.neon)
+                if (showText) label(paint, "BUY", cx - 9.dp.toPx(), base + tri + 11.dp.toPx(), Hx.neon.toArgb())
             } else {
                 val base = y(k.high) - 4.dp.toPx()
                 p.moveTo(cx, base); p.lineTo(cx - tri / 2, base - tri); p.lineTo(cx + tri / 2, base - tri); p.close()
                 drawPath(p, Hx.red)
+                if (showText) label(paint, "SELL", cx - 11.dp.toPx(), base - tri - 4.dp.toPx(), Hx.red.toArgb())
             }
         }
         // open signal levels
-        if (lastSig != null && Signals.outcome(candles, lastSig) == Outcome.OPEN) {
+        if (lastSig != null && sigOpen) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
             val from = max(0f, x(max(lastSig.index, start)))
             fun level(p: Double, c: Color, text: String) {
@@ -275,13 +338,29 @@ private fun Candles(
             level(lastSig.tp, Hx.neon, "TP")
             level(lastSig.sl, Hx.red, "SL")
         }
-        // current price
-        val lastPrice = candles[n - 1].close
+        // current price tag
         if (end == n - 1) {
-            val yy = y(lastPrice)
+            val yy = priceY
             drawLine(Hx.cyan, Offset(0f, yy), Offset(chartW, yy), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
             drawRect(Hx.cyan, Offset(chartW, yy - 8.dp.toPx()), androidx.compose.ui.geometry.Size(rightMargin, 16.dp.toPx()))
             label(paint, fmtPrice(lastPrice), chartW + 3.dp.toPx(), yy + 4.dp.toPx(), android.graphics.Color.BLACK)
+        }
+        // tapped candle: crosshair and details
+        val sel = selected
+        if (sel in start..end) {
+            val k = candles[sel]
+            val cx = x(sel)
+            drawLine(Color(0x88FFFFFF), Offset(cx, topPad), Offset(cx, volTop + volH), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            val l1 = timeFmt.format(java.util.Date(k.time))
+            val l2 = "O ${fmtPrice(k.open)}  H ${fmtPrice(k.high)}"
+            val l3 = "L ${fmtPrice(k.low)}  C ${fmtPrice(k.close)}"
+            val boxW = paint.measureText(l2) + 16.dp.toPx()
+            val boxX = if (cx > chartW / 2) 6.dp.toPx() else chartW - boxW - 6.dp.toPx()
+            drawRect(Color(0xE6071410), Offset(boxX, topPad), androidx.compose.ui.geometry.Size(boxW, 52.dp.toPx()))
+            drawRect(Hx.line, Offset(boxX, topPad), androidx.compose.ui.geometry.Size(boxW, 52.dp.toPx()), style = Stroke(1f))
+            label(paint, l1, boxX + 8.dp.toPx(), topPad + 14.dp.toPx(), Hx.cyan.toArgb())
+            label(paint, l2, boxX + 8.dp.toPx(), topPad + 28.dp.toPx(), Hx.text.toArgb())
+            label(paint, l3, boxX + 8.dp.toPx(), topPad + 42.dp.toPx(), Hx.text.toArgb())
         }
     }
 }

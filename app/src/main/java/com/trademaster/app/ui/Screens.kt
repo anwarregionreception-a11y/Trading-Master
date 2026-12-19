@@ -79,8 +79,8 @@ fun LoginScreen(vm: MainVM) {
             T(if (blink > 0.5f) "> _" else ">", Hx.neon, 12.sp)
             Spacer(Modifier.height(22.dp))
             OutlinedTextField(
-                value = username, onValueChange = { username = it.filter { c -> !c.isWhitespace() }.take(24) },
-                label = { T("ID", Hx.dim, 12.sp) }, singleLine = true, textStyle = monoStyle,
+                value = username, onValueChange = { username = it.filter { c -> !c.isWhitespace() }.take(60) },
+                label = { T("ID or email", Hx.dim, 12.sp) }, singleLine = true, textStyle = monoStyle,
                 colors = hxFieldColors(), modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             )

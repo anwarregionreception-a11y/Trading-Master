@@ -79,6 +79,12 @@ class LiveKline(
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     @Volatile private var stopped = false
     @Volatile private var socket: WebSocket? = null
+    @Volatile private var hostIndex = 0
+    private val wsHosts = listOf(
+        "wss://stream.binance.com:443/ws",
+        "wss://data-stream.binance.vision/ws",
+        "wss://stream.binance.com:9443/ws",
+    )
 
     fun start() = connect()
 
@@ -91,15 +97,16 @@ class LiveKline(
     private fun retry() {
         onStatus(false)
         if (stopped) return
+        hostIndex++
         Thread {
-            try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
+            try { Thread.sleep(1500) } catch (_: InterruptedException) { return@Thread }
             if (!stopped) connect()
         }.start()
     }
 
     private fun connect() {
         if (stopped) return
-        val request = Request.Builder().url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@kline_$interval").build()
+        val request = Request.Builder().url("${wsHosts[hostIndex % wsHosts.size]}/${symbol.lowercase()}@kline_$interval").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = onStatus(true)
 
