@@ -2,17 +2,17 @@ package com.trademaster.app.engine
 
 import kotlin.math.max
 
-private const val CYAN = 0xFF00E5FFL
-private const val AMBER = 0xFFFFC400L
-private const val PINK = 0xFFFF5CF1L
-private const val LIME = 0xFFB6FF3BL
-private const val WHITE = 0xFFE6F1EDL
-private const val BLUE = 0xFF5C8DFFL
+internal const val CYAN = 0xFF00E5FFL
+internal const val AMBER = 0xFFFFC400L
+internal const val PINK = 0xFFFF5CF1L
+internal const val LIME = 0xFFB6FF3BL
+internal const val WHITE = 0xFFE6F1EDL
+internal const val BLUE = 0xFF5C8DFFL
 
-private fun crossUp(a: DoubleArray, b: DoubleArray, i: Int) = i > 0 && a[i - 1] <= b[i - 1] && a[i] > b[i]
-private fun crossDown(a: DoubleArray, b: DoubleArray, i: Int) = i > 0 && a[i - 1] >= b[i - 1] && a[i] < b[i]
-private fun crossUpLevel(x: DoubleArray, i: Int, lvl: Double) = i > 0 && x[i - 1] < lvl && x[i] >= lvl
-private fun crossDownLevel(x: DoubleArray, i: Int, lvl: Double) = i > 0 && x[i - 1] > lvl && x[i] <= lvl
+internal fun crossUp(a: DoubleArray, b: DoubleArray, i: Int) = i > 0 && a[i - 1] <= b[i - 1] && a[i] > b[i]
+internal fun crossDown(a: DoubleArray, b: DoubleArray, i: Int) = i > 0 && a[i - 1] >= b[i - 1] && a[i] < b[i]
+internal fun crossUpLevel(x: DoubleArray, i: Int, lvl: Double) = i > 0 && x[i - 1] < lvl && x[i] >= lvl
+internal fun crossDownLevel(x: DoubleArray, i: Int, lvl: Double) = i > 0 && x[i - 1] > lvl && x[i] <= lvl
 
 /** Candle data as arrays, plus the helper that turns buy/sell flags into signals with TP and SL. */
 class Ctx(val candles: List<Candle>) {
@@ -49,7 +49,7 @@ class Ctx(val candles: List<Candle>) {
     }
 }
 
-private class S(
+internal class S(
     override val id: Int,
     override val name: String,
     override val about: String,
@@ -65,7 +65,7 @@ private class S(
  * so their hit rates can be compared fairly.
  */
 object Strategies {
-    val all: List<Strategy> = listOf(
+    val base: List<Strategy> = listOf(
         S(1, "EMA 9/21 Crossover", "Buy when the fast EMA 9 crosses above EMA 21, sell when it crosses below.") { x ->
             val a = Ind.ema(x.c, 9); val b = Ind.ema(x.c, 21)
             val buy = x.flags(); val sell = x.flags()
@@ -252,5 +252,10 @@ object Strategies {
         },
     )
 
-    fun byId(id: Int): Strategy = all.first { it.id == id }
+    /** The first 20 plus 50 more: 70 strategies in all. */
+    val all: List<Strategy> by lazy { base + MoreStrategies.list }
+
+    private val byIdMap: Map<Int, Strategy> by lazy { all.associateBy { it.id } }
+
+    fun byId(id: Int): Strategy = byIdMap.getValue(id)
 }

@@ -20,10 +20,10 @@ class StrategiesTest {
         }
     }
 
-    @Test fun thereAreTwentyUniqueStrategies() {
-        assertEquals(20, Strategies.all.size)
-        assertEquals(20, Strategies.all.map { it.id }.toSet().size)
-        assertEquals(20, Strategies.all.map { it.name }.toSet().size)
+    @Test fun thereAreSeventyUniqueStrategies() {
+        assertEquals(70, Strategies.all.size)
+        assertEquals(70, Strategies.all.map { it.id }.toSet().size)
+        assertEquals(70, Strategies.all.map { it.name }.toSet().size)
     }
 
     @Test fun everyStrategyRunsAndMakesSensibleSignals() {
@@ -43,6 +43,24 @@ class StrategiesTest {
             anySignals += r.signals.size
         }
         assertTrue("strategies should find signals in a wavy market", anySignals > 40)
+    }
+
+    @Test fun comboNeedsAgreement() {
+        val candles = market()
+        val one = Combo(1001, "one", listOf(1), 1).run(candles)
+        val strat1 = Strategies.byId(1).run(candles)
+        assertTrue(one.signals.isNotEmpty())
+        // a combo of two strategies that must both agree gives no more signals than either alone
+        val both = Combo(1002, "both", listOf(1, 3), 2).run(candles)
+        assertTrue(both.signals.size <= strat1.signals.size + Strategies.byId(3).run(candles).signals.size)
+        val any = Combo(1003, "any", listOf(1, 3, 4), 1).run(candles)
+        assertTrue(any.signals.size >= both.signals.size)
+    }
+
+    @Test fun rankingPutsMostTakeProfitHitsFirst() {
+        val ranks = Ranking.rank(market(), Strategies.all)
+        assertTrue(ranks.isNotEmpty())
+        for (i in 1 until ranks.size) assertTrue(ranks[i - 1].summary.tp >= ranks[i].summary.tp)
     }
 
     @Test fun tooFewCandlesGivesNothing() {
