@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.trademaster.app.alerts.AlertBus
 import com.trademaster.app.alerts.AlertEvent
 import com.trademaster.app.alerts.AlertStore
+import com.trademaster.app.alerts.ScanEngine
 import com.trademaster.app.alerts.MonitorService
 import com.trademaster.app.alerts.Notifier
 import com.trademaster.app.alerts.Watch
@@ -201,7 +202,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         stopChart()
-        scanJob?.cancel(); evalJob?.cancel(); scanOn = false; scanQueue = emptyList(); scanSignals = emptyList()
+        ScanEngine.unbind()
         MonitorService.stop(getApplication())
         popup = null
         Auth.logout()
@@ -365,173 +366,28 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         open(Screen.Paper)
     }
 
-    // ---- signal scanner ----
-    var scanOn by mutableStateOf(false)
-        private set
-    var scanInterval by mutableStateOf("5m")
-        private set
-    var scanMin by mutableIntStateOf(60)
-        private set
-    var scanStatusText by mutableStateOf("Scanner is off")
-        private set
-    var scanSymbols by mutableStateOf<List<String>>(emptyList())
-        private set
-    var scanCursor by mutableIntStateOf(0)
-        private set
-    var scanSignals by mutableStateOf<List<ScanSignal>>(emptyList())
-        private set
-    var scanQueue by mutableStateOf<List<ScanSignal>>(emptyList())
-        private set
-    val scanPopup: ScanSignal? get() = scanQueue.firstOrNull()
-    private var scanJob: Job? = null
-    private var evalJob: Job? = null
+    // ---- signal scanner (the work happens in ScanEngine, which the foreground service keeps alive) ----
+    val scanOn get() = ScanEngine.on
+    val scanInterval get() = ScanEngine.interval
+    val scanMin get() = ScanEngine.minAgree
+    val scanPanel get() = ScanEngine.panelSize
+    val scanStatusText get() = ScanEngine.status
+    val scanSymbols get() = ScanEngine.symbols
+    val scanCursor get() = ScanEngine.cursor
+    val scanSignals get() = ScanEngine.signals
+    val scanQueue get() = ScanEngine.queue
+    val scanPopup: ScanSignal? get() = ScanEngine.queue.firstOrNull()
 
-    private fun saveScan() = ScanStore.save(getApplication(), user?.uid ?: "none", scanSignals)
-
-    private fun loadScan() {
-        scanSignals = ScanStore.load(getApplication(), user?.uid ?: "none")
-        scanInterval = prefs.getString("scan_iv", "5m") ?: "5m"
-        scanMin = prefs.getInt("scan_min", 60)
-        evalJob?.cancel()
-        evalJob = viewModelScope.launch {
-            catchUpScan()
-            while (true) {
-                kotlinx.coroutines.delay(5000)
-                val open = scanSignals.filter { it.status == ScanStatus.OPEN }
-                if (open.isEmpty()) continue
-                try {
-                    val pr = Binance.prices(open.map { it.symbol }.toSet())
-                    val now = System.currentTimeMillis()
-                    applyScan { sg -> val px = pr[sg.symbol]; if (px != null) Scan.apply(sg, px, px, now) else sg }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {}
-            }
-        }
-        if (prefs.getBoolean("scan_on", false)) startScan()
-    }
-
-    private fun applyScan(f: (ScanSignal) -> ScanSignal) {
-        val next = scanSignals.map { if (it.status == ScanStatus.OPEN) f(it) else it }
-        if (next != scanSignals) { scanSignals = next; saveScan() }
-    }
-
-    /** Looks at the real candles since each open signal was found, so a hit while the app was closed is not missed. */
-    fun catchUpScan() {
-        viewModelScope.launch { catchUpScanNow() }
-    }
-
-    private suspend fun catchUpScanNow() {
-        val open = scanSignals.filter { it.status == ScanStatus.OPEN }
-        for (g in open.groupBy { it.symbol to it.interval }) {
-            val (sym, iv) = g.key
-            val step = Scan.intervalMs[iv] ?: continue
-            try {
-                val from = g.value.minOf { it.time } + step
-                val candles = Binance.candlesSince(sym, iv, from)
-                val ids = g.value.map { it.id }.toSet()
-                val now = System.currentTimeMillis()
-                var list = scanSignals
-                for (k in candles) {
-                    if (k.time < from) continue
-                    list = list.map { if (it.id in ids && it.status == ScanStatus.OPEN && k.time >= it.time + step) Scan.apply(it, k.high, k.low, k.time + step) else it }
-                }
-                list = list.map { if (it.id in ids) Scan.apply(it, Double.NaN, Double.NaN, now) else it }
-                if (list != scanSignals) { scanSignals = list; saveScan() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {}
-        }
-    }
-
-    fun chooseScanInterval(iv: String) {
-        scanInterval = iv; prefs.edit().putString("scan_iv", iv).apply()
-    }
-
-    fun chooseScanMin(v: Int) {
-        scanMin = v; prefs.edit().putInt("scan_min", v).apply()
-    }
-
-    fun toggleScan() { if (scanOn) stopScan() else startScan() }
-
-    private fun startScan() {
-        scanOn = true
-        prefs.edit().putBoolean("scan_on", true).apply()
-        scanJob?.cancel()
-        scanJob = viewModelScope.launch {
-            while (true) {
-                try { scanCycle() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { scanStatusText = "Could not reach the market. Trying again..." }
-                kotlinx.coroutines.delay(20_000)
-            }
-        }
-    }
-
-    private fun stopScan() {
-        scanOn = false
-        prefs.edit().putBoolean("scan_on", false).apply()
-        scanJob?.cancel()
-        scanStatusText = "Scanner is off"
-    }
-
-    private suspend fun scanCycle() {
-        if (coins.isEmpty()) coins = Binance.coins()
-        val targets = coins.filter { it.quoteVolume >= 5_000_000 }.take(30).map { it.symbol }
-        scanSymbols = targets
-        val iv = scanInterval
-        val step = Scan.intervalMs[iv] ?: return
-        for ((i, sym) in targets.withIndex()) {
-            if (!scanOn || iv != scanInterval) return
-            scanCursor = i
-            scanStatusText = "Scanning ${sym.removeSuffix("USDT")} on $iv  (${i + 1}/${targets.size})"
-            try {
-                val raw = Binance.candles(sym, iv, 300)
-                val a = kotlinx.coroutines.withContext(Dispatchers.Default) { Analyzer.analyze(iv, raw) }
-                if (a.dataOk && (a.bias == Bias.BULLISH || a.bias == Bias.BEARISH)) {
-                    val now = System.currentTimeMillis()
-                    val sg = Scan.make(a, sym, now)
-                    val recent = scanSignals.any { it.symbol == sym && it.interval == iv && (it.id == sg?.id || now - it.found < 10 * step) }
-                    if (sg != null && sg.confirm >= scanMin && !recent) addScan(sg)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {}
-            kotlinx.coroutines.delay(150)
-        }
-        scanStatusText = "Scan finished. Next scan in a few seconds."
-    }
-
-    private fun addScan(sg: ScanSignal) {
-        scanSignals = (listOf(sg) + scanSignals).take(500)
-        saveScan()
-        if (AlertBus.foreground) {
-            scanQueue = scanQueue + sg
-            if (scanQueue.size == 1) Notifier.warning(getApplication())
-        } else {
-            AlertBus.emit(AlertEvent(sg.symbol, "${if (sg.side == com.trademaster.app.engine.Side.BUY) "BUY" else "SELL"} SIGNAL: ${sg.symbol.removeSuffix("USDT")}",
-                "${sg.interval}: entry ${com.trademaster.app.data.fmtPrice(sg.entry)}, TP ${com.trademaster.app.data.fmtPrice(sg.tp)}, SL ${com.trademaster.app.data.fmtPrice(sg.sl)}. Confirmation ${sg.confirm}%.",
-                if (sg.side == com.trademaster.app.engine.Side.BUY) "BUY" else "SELL"))
-            Notifier.alert(getApplication(), AlertEvent(sg.symbol, "${if (sg.side == com.trademaster.app.engine.Side.BUY) "BUY" else "SELL"} SIGNAL: ${sg.symbol.removeSuffix("USDT")}",
-                "${sg.interval}: entry ${com.trademaster.app.data.fmtPrice(sg.entry)}, TP ${com.trademaster.app.data.fmtPrice(sg.tp)}, SL ${com.trademaster.app.data.fmtPrice(sg.sl)}. Confirmation ${sg.confirm}%.",
-                if (sg.side == com.trademaster.app.engine.Side.BUY) "BUY" else "SELL"))
-        }
-    }
-
-    private fun nextPopup() {
-        scanQueue = scanQueue.drop(1)
-        if (scanQueue.isNotEmpty()) Notifier.warning(getApplication())
-    }
-
-    fun scanFollow(id: String) {
-        scanSignals = scanSignals.map { if (it.id == id) it.copy(followed = true) else it }
-        saveScan()
-        if (scanQueue.firstOrNull()?.id == id) nextPopup()
-    }
-
-    fun scanSkip() { if (scanQueue.isNotEmpty()) nextPopup() }
-
+    private fun loadScan() { ScanEngine.bind(getApplication(), user?.uid ?: "none") }
+    fun catchUpScan() = ScanEngine.catchUp()
+    fun chooseScanInterval(iv: String) = ScanEngine.setInterval(iv)
+    fun chooseScanMin(v: Int) = ScanEngine.setMinAgree(v)
+    fun chooseScanPanel(v: Int) = ScanEngine.setPanel(v)
+    fun toggleScan() = ScanEngine.toggle()
+    fun scanFollow(id: String) = ScanEngine.follow(id)
+    fun scanSkip() = ScanEngine.skip()
     fun scanOpenChart() {
-        val sg = scanQueue.firstOrNull() ?: return
-        nextPopup()
+        val sg = ScanEngine.takeFirst() ?: return
         openCoin(sg.symbol, Screen.Scanner)
     }
 

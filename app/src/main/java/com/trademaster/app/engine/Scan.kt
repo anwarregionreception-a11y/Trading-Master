@@ -24,6 +24,11 @@ data class ScanSignal(
     val followed: Boolean = false,
     val status: ScanStatus = ScanStatus.OPEN,
     val closedAt: Long = 0L,
+    /** How many of the strategies that voted agreed, how many voted, how many were asked. */
+    val agree: Int = 0,
+    val voters: Int = 0,
+    val panel: Int = 0,
+    val who: String = "",
 )
 
 class ScanStats(val total: Int, val tp: Int, val sl: Int, val open: Int, val expired: Int) {
@@ -50,6 +55,25 @@ object Scan {
             sl = if (buy) e - risk else e + risk,
             confirm = (abs(a.score) * 100.0 / a.maxScore).roundToInt().coerceIn(0, 100),
             time = a.candleTime, found = now,
+        )
+    }
+
+    /** A signal from the strategy vote. Same stop and target rule as everywhere else. */
+    fun fromVote(symbol: String, interval: String, side: Side, v: Vote, now: Long): ScanSignal? {
+        val step = intervalMs[interval] ?: return null
+        if (v.atr.isNaN() || v.atr <= 0.0 || v.voters == 0) return null
+        if (now - v.time > 3 * step) return null
+        val buy = side == Side.BUY
+        val agree = if (buy) v.buy else v.sell
+        val risk = v.atr * Signals.SL_ATR
+        val e = v.price
+        return ScanSignal(
+            id = "$symbol|$interval|${v.time}", symbol = symbol, interval = interval, side = side, entry = e,
+            tp = if (buy) e + risk * Signals.REWARD_RISK else e - risk * Signals.REWARD_RISK,
+            sl = if (buy) e - risk else e + risk,
+            confirm = (agree * 100.0 / v.voters).roundToInt().coerceIn(0, 100),
+            time = v.time, found = now, agree = agree, voters = v.voters, panel = v.panel,
+            who = (if (buy) v.buyNames else v.sellNames).take(4).joinToString(", "),
         )
     }
 

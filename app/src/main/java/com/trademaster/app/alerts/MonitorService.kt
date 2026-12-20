@@ -33,6 +33,7 @@ class MonitorService : Service() {
         Notifier.init(this)
         val n = Notifier.monitorNotification(this)
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
+        ScanEngine.resume(this)
         if (loop == null) loop = scope.launch { run() }
         return START_STICKY
     }
@@ -41,7 +42,7 @@ class MonitorService : Service() {
         while (true) {
             val unusual = AlertStore.unusualOn(this)
             val watches = AlertStore.watches(this)
-            if (!unusual && watches.isEmpty()) { stopSelf(); return }
+            if (!unusual && watches.isEmpty() && !AlertStore.scanOn(this)) { stopSelf(); return }
             if (unusual && detector == null) detector = UnusualDetector { deliver(it) }.also { it.start() }
             if (!unusual) { detector?.stop(); detector = null }
             for (w in watches) {
@@ -84,7 +85,7 @@ class MonitorService : Service() {
         /** Starts the service if something needs watching, otherwise stops it. */
         fun sync(context: Context) {
             val app = context.applicationContext
-            val needed = AlertStore.unusualOn(app) || AlertStore.watches(app).isNotEmpty()
+            val needed = AlertStore.unusualOn(app) || AlertStore.watches(app).isNotEmpty() || AlertStore.scanOn(app)
             val i = Intent(app, MonitorService::class.java)
             if (needed) {
                 try { ContextCompat.startForegroundService(app, i) } catch (_: Exception) {}

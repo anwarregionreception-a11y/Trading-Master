@@ -131,7 +131,7 @@ fun ScannerScreen(vm: MainVM) {
     val shown = base.filter { filter == "all" || it.interval == filter }
     val st = Scan.stats(shown)
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> SIGNAL SCANNER", "Radar watches the top coins for you", onBack = { vm.back() })
+        TopBar("> SIGNAL SCANNER", "Radar asks all strategies about the top coins", onBack = { vm.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             Radar(vm, Modifier.fillMaxWidth().widthIn(max = 320.dp).aspectRatio(1f).align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(6.dp))
@@ -141,16 +141,31 @@ fun ScannerScreen(vm: MainVM) {
                 for (iv in listOf("1m", "5m", "15m")) Chip2(iv, vm.scanInterval == iv, Hx.cyan, Modifier.weight(1f)) { vm.chooseScanInterval(iv) }
             }
             Spacer(Modifier.height(8.dp))
-            T("Minimum confirmation to alert you", Hx.dim, 11.sp)
+            T("Which strategies vote", Hx.dim, 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                for (m in listOf(50, 60, 70, 80)) Chip2("$m%", vm.scanMin == m, Hx.amber, Modifier.weight(1f)) { vm.chooseScanMin(m) }
+                Chip2("ALL 70", vm.scanPanel >= 50, Hx.cyan, Modifier.weight(1f)) { vm.chooseScanPanel(70) }
+                Chip2("POPULAR 20", vm.scanPanel < 50, Hx.cyan, Modifier.weight(1f)) { vm.chooseScanPanel(20) }
+            }
+            Spacer(Modifier.height(8.dp))
+            T("How many of the voting strategies must agree", Hx.dim, 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                for (m in listOf(60, 70, 80, 90)) Chip2("$m%", vm.scanMin == m, Hx.amber, Modifier.weight(1f)) { vm.chooseScanMin(m) }
             }
             Spacer(Modifier.height(10.dp))
             HxButton(if (vm.scanOn) "STOP SCANNING" else "START SCANNING", if (vm.scanOn) Hx.red else Hx.neon) { vm.toggleScan() }
-            Spacer(Modifier.height(4.dp))
+            if (vm.scanOn) T("Keeps scanning in the background. A small notification stays on while it runs.", Hx.neon, 10.sp, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(6.dp))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
             T(
-                "Confirmation = the share of indicator points that agree (trend, EMAs, RSI, MACD, VWAP, volume, candles). It is NOT the chance of winning. " +
-                    "Each signal uses stop = 1.5 x ATR and target = 2 x the stop distance. Scans the 30 biggest coins while the app is open.",
+                "ALLOW BACKGROUND (battery settings)", Hx.cyan, 11.sp, bold = true,
+                modifier = Modifier.clickable {
+                    try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }.padding(vertical = 6.dp),
+            )
+            T(
+                "Every cycle each coin is shown to the strategies you chose. A strategy votes BUY or SELL if it gave that signal in the last ${com.trademaster.app.engine.Consensus.WINDOW} candles. " +
+                    "A strategy with no recent signal stays silent and is not counted. An alert needs enough voters and the agreement you picked. " +
+                    "Agreement is NOT the chance of winning. Stop = 1.5 x ATR, target = 2 x the stop distance. Scans the 30 biggest coins.",
                 Hx.dim, 10.sp,
             )
             Spacer(Modifier.height(14.dp))
@@ -221,7 +236,10 @@ private fun SignalRow(vm: MainVM, sg: ScanSignal, fmt: SimpleDateFormat) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { vm.openCoin(sg.symbol, Screen.Scanner) }) {
                     T("${sg.symbol.removeSuffix("USDT")}  ${sideName(sg.side)}  ${sg.interval}${if (sg.followed) "  [FOLLOWED]" else ""}", c, 13.sp, bold = true)
-                    T("${fmt.format(Date(sg.found))}   confirmation ${sg.confirm}%", Hx.dim, 10.sp)
+                    T(
+                        "${fmt.format(Date(sg.found))}   " + if (sg.voters > 0) "${sg.agree} of ${sg.voters} strategies agree (${sg.confirm}%)" else "confirmation ${sg.confirm}%",
+                        Hx.dim, 10.sp,
+                    )
                 }
                 T(stText, stColor, 12.sp, bold = true)
             }
@@ -269,12 +287,14 @@ fun ScanPopup(vm: MainVM) {
                 Column(horizontalAlignment = Alignment.End) { T("STOP LOSS", Hx.dim, 10.sp); T(fmtPrice(sg.sl), Hx.red, 15.sp, bold = true) }
             }
             Spacer(Modifier.height(10.dp))
-            T("Technical confirmation ${sg.confirm}%", Hx.cyan, 13.sp, bold = true)
+            T(if (sg.voters > 0) "${sg.agree} of ${sg.voters} strategies say ${sideName(sg.side)}" else "Technical confirmation ${sg.confirm}%", Hx.cyan, 14.sp, bold = true)
+            if (sg.voters > 0) T("${sg.panel} strategies asked, ${sg.panel - sg.voters} had no opinion.", Hx.dim, 10.sp)
             Box(Modifier.fillMaxWidth().height(6.dp).padding(top = 2.dp).background(Hx.line, RoundedCornerShape(3.dp))) {
                 Box(Modifier.fillMaxWidth(sg.confirm / 100f).height(6.dp).background(c, RoundedCornerShape(3.dp)))
             }
             Spacer(Modifier.height(4.dp))
-            T("Share of indicators that agree. Not a chance of winning.", Hx.dim, 10.sp)
+            if (sg.who.isNotEmpty()) T("e.g. ${sg.who}", Hx.dim, 10.sp)
+            T("Agreement of the strategies. Not a chance of winning.", Hx.dim, 10.sp)
             Spacer(Modifier.height(14.dp))
             HxButton("FOLLOW THIS SIGNAL", c) { vm.scanFollow(sg.id) }
             Spacer(Modifier.height(8.dp))

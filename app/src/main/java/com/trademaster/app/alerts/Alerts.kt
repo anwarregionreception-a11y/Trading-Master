@@ -43,6 +43,8 @@ object AlertStore {
     fun unusualOn(c: Context) = prefs(c).getBoolean("unusual_on", true)
     fun setUnusualOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("unusual_on", on).apply()
 
+    fun scanOn(c: Context) = prefs(c).getBoolean("scan_on", false)
+
     fun watches(c: Context): List<Watch> = try {
         val a = JSONArray(prefs(c).getString("watch", "[]"))
         List(a.length()) { val o = a.getJSONObject(it); Watch(o.getString("s"), o.getString("i"), o.getInt("id")) }
