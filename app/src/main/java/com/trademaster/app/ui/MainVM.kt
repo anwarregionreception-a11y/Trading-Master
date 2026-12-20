@@ -234,8 +234,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         private set
     private var analysisJob: Job? = null
 
-    fun setAnalysisSymbol(sym: String) { analysisSymbol = sym; loadAnalysis() }
-    fun setAnalysisInterval(iv: String) { analysisInterval = iv }
+    fun pickAnalysisCoin(sym: String) { analysisSymbol = sym; loadAnalysis() }
+    fun pickAnalysisTime(iv: String) { analysisInterval = iv }
 
     fun loadAnalysis() {
         analysisJob?.cancel()

@@ -193,7 +193,7 @@ fun AnalysisScreen(vm: MainVM) {
                     Box(
                         Modifier.border(1.dp, if (on) Hx.cyan else Hx.line, RoundedCornerShape(16.dp))
                             .background(if (on) Hx.cyan.copy(alpha = 0.15f) else Color.Transparent, RoundedCornerShape(16.dp))
-                            .clickable { vm.setAnalysisSymbol(s) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                            .clickable { vm.pickAnalysisCoin(s) }.padding(horizontal = 12.dp, vertical = 7.dp),
                     ) { T(s.removeSuffix("USDT"), if (on) Hx.cyan else Hx.dim, 12.sp, bold = on) }
                 }
             }
@@ -204,7 +204,7 @@ fun AnalysisScreen(vm: MainVM) {
                     Box(
                         Modifier.weight(1f).border(1.5.dp, if (on) Hx.neon else Hx.line, RoundedCornerShape(8.dp))
                             .background(if (on) Hx.neon.copy(alpha = 0.15f) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { vm.setAnalysisInterval(iv) }.padding(vertical = 10.dp),
+                            .clickable { vm.pickAnalysisTime(iv) }.padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) { T(label, if (on) Hx.neon else Hx.dim, 11.sp, bold = true) }
                 }
