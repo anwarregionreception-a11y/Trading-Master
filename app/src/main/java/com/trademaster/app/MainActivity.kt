@@ -1,6 +1,14 @@
 package com.trademaster.app
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import com.trademaster.app.alerts.AlertBus
+import com.trademaster.app.alerts.Notifier
+import com.trademaster.app.ui.AlertPopup
+import com.trademaster.app.ui.AlertsScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -29,8 +37,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Notifier.init(this)
+        val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        handleIntent(intent)
         setContent { HxTheme { Root(vm) } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        val sym = i?.getStringExtra("symbol") ?: return
+        i.removeExtra("symbol")
+        vm.openFromNotification(sym)
+    }
+
+    override fun onStart() { super.onStart(); AlertBus.foreground = true }
+    override fun onStop() { AlertBus.foreground = false; super.onStop() }
 }
 
 @Composable
@@ -42,9 +68,11 @@ private fun Root(vm: MainVM) {
             Screen.Login -> LoginScreen(vm)
             Screen.Market -> MarketScreen(vm)
             Screen.Admin -> AdminScreen(vm)
+            Screen.Alerts -> AlertsScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)
         }
+        AlertPopup(vm)
     }
 }

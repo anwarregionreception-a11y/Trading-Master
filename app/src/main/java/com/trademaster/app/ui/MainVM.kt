@@ -7,6 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trademaster.app.alerts.AlertBus
+import com.trademaster.app.alerts.AlertEvent
+import com.trademaster.app.alerts.AlertStore
+import com.trademaster.app.alerts.MonitorService
+import com.trademaster.app.alerts.Notifier
+import com.trademaster.app.alerts.Watch
 import com.trademaster.app.data.Admin
 import com.trademaster.app.data.Auth
 import com.trademaster.app.data.ManagedUser
@@ -35,6 +41,7 @@ sealed interface Screen {
     data object Login : Screen
     data object Market : Screen
     data object Admin : Screen
+    data object Alerts : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -103,11 +110,38 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     private var buffer = ArrayList<Candle>()
     private var lastCompute = 0L
 
+    // alerts
+    var popup by mutableStateOf<AlertEvent?>(null)
+        private set
+    var recentAlerts by mutableStateOf<List<AlertEvent>>(emptyList())
+        private set
+    var watches by mutableStateOf<List<Watch>>(emptyList())
+        private set
+    var unusualOn by mutableStateOf(true)
+        private set
+    private var fromAlert = false
+
     init {
         combos = loadCombos()
+        watches = AlertStore.watches(app)
+        unusualOn = AlertStore.unusualOn(app)
+        recentAlerts = AlertBus.recent.toList()
+        viewModelScope.launch {
+            AlertBus.events.collect { e ->
+                if (user == null) return@collect
+                recentAlerts = AlertBus.recent.toList()
+                if (AlertBus.foreground) {
+                    popup = e
+                    Notifier.beep(getApplication())
+                }
+            }
+        }
         viewModelScope.launch {
             val u = Auth.restore()
-            if (u != null) { user = u; screen = Screen.Market }
+            if (u != null) {
+                user = u; screen = Screen.Market; MonitorService.sync(app)
+                pendingSymbol?.let { pendingSymbol = null; openCoin(it) }
+            }
             restoring = false
         }
         // While the app runs, check now and then that the ID is still on and not expired.
@@ -130,6 +164,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             try {
                 user = Auth.login(username, password)
                 screen = Screen.Market
+                MonitorService.sync(getApplication())
             } catch (e: AuthException) {
                 message = e.message
             } catch (e: Exception) {
@@ -147,6 +182,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         stopChart()
+        MonitorService.stop(getApplication())
+        popup = null
         Auth.logout()
         user = null
         screen = Screen.Login
@@ -160,17 +197,63 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Admin) loadAdmin()
+        if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
             Screen.Admin -> open(Screen.Market)
-            is Screen.Chart -> open(Screen.CoinList(s.strategyId))
+            Screen.Alerts -> open(Screen.Market)
+            is Screen.Chart -> if (fromAlert) { fromAlert = false; open(Screen.Alerts) } else open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
             Screen.StrategyList -> open(Screen.Market)
             else -> {}
         }
+    }
+
+    fun dismissPopup() { popup = null }
+
+    /** Opens the live chart of a coin from a popup, a notification or the alerts list. */
+    fun openCoin(symbol: String) {
+        if (user == null) return
+        popup = null
+        fromAlert = true
+        open(Screen.Chart(chartStrategyId, symbol))
+    }
+
+    private var pendingSymbol: String? = null
+
+    /** A notification was tapped. If login is still being restored, open the coin as soon as it is done. */
+    fun openFromNotification(symbol: String) {
+        if (user != null) openCoin(symbol) else pendingSymbol = symbol
+    }
+
+    fun isWatching(): Boolean {
+        val c = chart
+        return watches.any { it.symbol == c.symbol && it.interval == c.interval && it.strategyId == chartStrategyId }
+    }
+
+    /** Turns the alert for the open chart (coin + candle size + strategy or MIX) on or off. */
+    fun toggleWatch() {
+        val c = chart
+        if (c.symbol.isEmpty()) return
+        val w = Watch(c.symbol, c.interval, chartStrategyId)
+        setWatches(if (isWatching()) watches.filter { it != w } else watches + w)
+    }
+
+    fun removeWatch(w: Watch) = setWatches(watches.filter { it != w })
+
+    private fun setWatches(list: List<Watch>) {
+        watches = list
+        AlertStore.setWatches(getApplication(), list)
+        MonitorService.sync(getApplication())
+    }
+
+    fun setUnusual(on: Boolean) {
+        unusualOn = on
+        AlertStore.setUnusualOn(getApplication(), on)
+        MonitorService.sync(getApplication())
     }
 
     fun loadAdmin() {

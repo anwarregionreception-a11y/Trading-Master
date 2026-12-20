@@ -87,6 +87,21 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
             T("▾", Hx.cyan, 20.sp, bold = true)
         }
         Spacer(Modifier.height(8.dp))
+        val watching = vm.isWatching()
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .border(1.dp, if (watching) Hx.amber else Hx.line, RoundedCornerShape(8.dp))
+                .background(if (watching) Hx.amber.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
+                .clickable { vm.toggleWatch() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                T(if (watching) "ALERT ON for this coin" else "ALERT: tell me on BUY / SELL", if (watching) Hx.amber else Hx.text, 13.sp, bold = true)
+                T("Uses the strategy or MIX above on ${st.interval} candles. Notifies with entry, TP and SL.", Hx.dim, 10.sp)
+            }
+            T(if (watching) "ON" else "OFF", if (watching) Hx.amber else Hx.dim, 14.sp, bold = true)
+        }
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val prev = st.candles.getOrNull(st.candles.size - 2)?.close
             val last = st.lastPrice

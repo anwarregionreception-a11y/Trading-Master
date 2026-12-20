@@ -129,6 +129,8 @@ fun MarketScreen(vm: MainVM) {
                 vm.open(Screen.StrategyList)
             }
             Spacer(Modifier.height(14.dp))
+            MarketCard("ALERTS", "Unusual buying/selling and your coin alerts.", Hx.amber) { vm.open(Screen.Alerts) }
+            Spacer(Modifier.height(14.dp))
             MarketCard("FOREX", "Currency pairs. Being prepared, not available yet.", Hx.dim) {
                 vm.say("Forex is not ready yet. Use Crypto for now.")
             }
