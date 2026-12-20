@@ -53,7 +53,7 @@ class PatternsTest {
     }
 
     @Test fun findsBullFlagAndBearFlag() {
-        val c = path(8 to 125.0, 8 to 119.0, 3 to 127.0)
+        val c = path(8 to 125.0, 10 to 120.0, 3 to 127.5)
         val p = ChartPatterns.detect(c).firstOrNull { it.name == "Bull Flag" }
         assertTrue("bull flag not found: ${ChartPatterns.detect(c).map { it.name }}", p != null)
         assertEquals(1, p!!.dir)
