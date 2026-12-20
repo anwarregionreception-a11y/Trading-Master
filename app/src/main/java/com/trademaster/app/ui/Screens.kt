@@ -126,17 +126,11 @@ fun MarketScreen(vm: MainVM) {
             Spacer(Modifier.height(24.dp))
             MarketCard("CRYPTO", "Spot coins from Binance. Live charts and signals.", Hx.neon) {
                 voice.speak("Welcome to Master Trading App. We will help you with trading signals according to our technical analysis.")
-                vm.open(Screen.StrategyList)
+                vm.open(Screen.Hub)
             }
-            Spacer(Modifier.height(14.dp))
-            MarketCard("ALERTS", "Unusual buying/selling and your coin alerts.", Hx.amber) { vm.open(Screen.Alerts) }
             Spacer(Modifier.height(14.dp))
             MarketCard("FOREX", "Currency pairs. Being prepared, not available yet.", Hx.dim) {
                 vm.say("Forex is not ready yet. Use Crypto for now.")
-            }
-            if (vm.user?.owner == true) {
-                Spacer(Modifier.height(14.dp))
-                MarketCard("ADMIN PANEL", "Make IDs, set how long they work, switch them off.", Hx.cyan) { vm.open(Screen.Admin) }
             }
             vm.message?.let {
                 Spacer(Modifier.height(14.dp))

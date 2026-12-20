@@ -9,6 +9,9 @@ import com.trademaster.app.alerts.AlertBus
 import com.trademaster.app.alerts.Notifier
 import com.trademaster.app.ui.AlertPopup
 import com.trademaster.app.ui.AlertsScreen
+import com.trademaster.app.ui.AnalysisScreen
+import com.trademaster.app.ui.HubScreen
+import com.trademaster.app.ui.OverviewScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -69,6 +72,9 @@ private fun Root(vm: MainVM) {
             Screen.Market -> MarketScreen(vm)
             Screen.Admin -> AdminScreen(vm)
             Screen.Alerts -> AlertsScreen(vm)
+            Screen.Hub -> HubScreen(vm)
+            Screen.Overview -> OverviewScreen(vm)
+            Screen.Analysis -> AnalysisScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)

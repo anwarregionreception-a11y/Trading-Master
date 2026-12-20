@@ -22,6 +22,8 @@ import com.trademaster.app.data.Coin
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
+import com.trademaster.app.engine.Analyzer
+import com.trademaster.app.engine.TfAnalysis
 import com.trademaster.app.engine.Signal
 import com.trademaster.app.engine.Strategies
 import com.trademaster.app.engine.Strategy
@@ -42,6 +44,9 @@ sealed interface Screen {
     data object Market : Screen
     data object Admin : Screen
     data object Alerts : Screen
+    data object Hub : Screen
+    data object Overview : Screen
+    data object Analysis : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -119,7 +124,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         private set
     var unusualOn by mutableStateOf(true)
         private set
-    private var fromAlert = false
+    private var returnTo: Screen? = null
 
     init {
         combos = loadCombos()
@@ -193,33 +198,75 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     fun say(text: String) { message = text }
 
     fun open(s: Screen) {
-        if (s !is Screen.Chart) stopChart()
+        if (s !is Screen.Chart) { stopChart(); returnTo = null }
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Admin) loadAdmin()
         if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
+        if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
+        if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin -> open(Screen.Market)
-            Screen.Alerts -> open(Screen.Market)
-            is Screen.Chart -> if (fromAlert) { fromAlert = false; open(Screen.Alerts) } else open(Screen.CoinList(s.strategyId))
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis -> open(Screen.Hub)
+            Screen.Hub -> open(Screen.Market)
+            is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
-            Screen.StrategyList -> open(Screen.Market)
+            Screen.StrategyList -> open(Screen.Hub)
             else -> {}
+        }
+    }
+
+    // AI analysis (rule-based reading of real candles)
+    var analysisSymbol by mutableStateOf("BTCUSDT")
+        private set
+    var analysisInterval by mutableStateOf("5m")
+        private set
+    var analysis by mutableStateOf<Map<String, TfAnalysis>>(emptyMap())
+        private set
+    var analysisBusy by mutableStateOf(false)
+        private set
+    var analysisError by mutableStateOf<String?>(null)
+        private set
+    var analysisFetchedAt by mutableStateOf(0L)
+        private set
+    private var analysisJob: Job? = null
+
+    fun setAnalysisSymbol(sym: String) { analysisSymbol = sym; loadAnalysis() }
+    fun setAnalysisInterval(iv: String) { analysisInterval = iv }
+
+    fun loadAnalysis() {
+        analysisJob?.cancel()
+        analysisBusy = true
+        analysisError = null
+        val sym = analysisSymbol
+        analysisJob = viewModelScope.launch {
+            try {
+                val out = LinkedHashMap<String, TfAnalysis>()
+                for (iv in listOf("1m", "5m", "15m", "1h")) {
+                    val raw = Binance.candles(sym, iv, 300)
+                    out[iv] = kotlinx.coroutines.withContext(Dispatchers.Default) { Analyzer.analyze(iv, raw) }
+                }
+                if (sym == analysisSymbol) { analysis = out; analysisFetchedAt = System.currentTimeMillis() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                analysisError = "Could not get market data. Check your internet and try again."
+            }
+            analysisBusy = false
         }
     }
 
     fun dismissPopup() { popup = null }
 
     /** Opens the live chart of a coin from a popup, a notification or the alerts list. */
-    fun openCoin(symbol: String) {
+    fun openCoin(symbol: String, back: Screen = Screen.Alerts) {
         if (user == null) return
         popup = null
-        fromAlert = true
         open(Screen.Chart(chartStrategyId, symbol))
+        returnTo = back
     }
 
     private var pendingSymbol: String? = null
