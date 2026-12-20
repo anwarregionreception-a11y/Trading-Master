@@ -117,7 +117,12 @@ fun HubScreen(vm: MainVM) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("BT", "Backtest Lab", "Test all 70 strategies on real past data, after costs", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.Backtest) }
+                Tile("PA", "Patterns + Price Action", "Head and Shoulders, triangles, Order Block, Fair Value Gap", Hx.amber, Modifier.weight(1f)) { vm.open(Screen.Patterns) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("RC", "Strategy Records", "Saved online for everyone. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
+                Spacer(Modifier.weight(1f))
             }
             if (vm.user?.owner == true) {
                 Spacer(Modifier.height(10.dp))

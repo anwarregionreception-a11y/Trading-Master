@@ -62,6 +62,7 @@ sealed interface Screen {
     data object Scanner : Screen
     data object Bot : Screen
     data object Backtest : Screen
+    data object Patterns : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -233,7 +234,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns -> open(Screen.Hub)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
