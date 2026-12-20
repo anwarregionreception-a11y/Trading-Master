@@ -102,6 +102,22 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
             T(if (watching) "ON" else "OFF", if (watching) Hx.amber else Hx.dim, 14.sp, bold = true)
         }
         Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .border(1.dp, Hx.neon, RoundedCornerShape(8.dp))
+                .clickable {
+                    val sg = st.lastSignal
+                    vm.paperTradeSignal(symbol, sg?.let { if (it.side == com.trademaster.app.engine.Side.BUY) com.trademaster.app.engine.Dir.LONG else com.trademaster.app.engine.Dir.SHORT }, sg?.tp ?: 0.0, sg?.sl ?: 0.0)
+                }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                T("PAPER TRADE THIS COIN", Hx.neon, 13.sp, bold = true)
+                T("Practice with fake money. Fills the latest signal's TP and SL for you.", Hx.dim, 10.sp)
+            }
+            T(">", Hx.neon, 18.sp, bold = true)
+        }
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val prev = st.candles.getOrNull(st.candles.size - 2)?.close
             val last = st.lastPrice

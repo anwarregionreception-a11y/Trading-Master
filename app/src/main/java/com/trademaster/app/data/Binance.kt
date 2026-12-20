@@ -51,6 +51,28 @@ object Binance {
         }
     }
 
+    /** Latest prices for a few coins at once. */
+    suspend fun prices(symbols: Collection<String>): Map<String, Double> = withContext(Dispatchers.IO) {
+        if (symbols.isEmpty()) return@withContext emptyMap()
+        val q = java.net.URLEncoder.encode(JSONArray(symbols.toList()).toString(), "UTF-8")
+        val arr = JSONArray(get("/api/v3/ticker/price?symbols=$q"))
+        val out = HashMap<String, Double>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            o.getString("price").toDoubleOrNull()?.let { out[o.getString("symbol")] = it }
+        }
+        out
+    }
+
+    /** Candles that opened at or after [start] (up to 1000). */
+    suspend fun candlesSince(symbol: String, interval: String, start: Long): List<Candle> = withContext(Dispatchers.IO) {
+        val arr = JSONArray(get("/api/v3/klines?symbol=$symbol&interval=$interval&startTime=$start&limit=1000"))
+        List(arr.length()) { i ->
+            val k = arr.getJSONArray(i)
+            Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(5).toDouble())
+        }
+    }
+
     /** Every USDT spot pair that is trading, biggest volume first. */
     suspend fun coins(): List<Coin> = withContext(Dispatchers.IO) {
         val arr = JSONArray(get("/api/v3/ticker/24hr"))

@@ -109,7 +109,7 @@ fun HubScreen(vm: MainVM) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile("PT", "Paper Trading", "Practice with fake money. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
+                Tile("PT", "Paper Trading", "Practice Spot + Futures with fake money", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Paper) }
                 Tile("RC", "Signal Records", "Which strategies hit, saved online. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
             }
             if (vm.user?.owner == true) {

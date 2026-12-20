@@ -22,6 +22,11 @@ import com.trademaster.app.data.Coin
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
+import com.trademaster.app.data.PaperStore
+import com.trademaster.app.engine.Dir
+import com.trademaster.app.engine.Market
+import com.trademaster.app.engine.Paper
+import com.trademaster.app.engine.PaperAccount
 import com.trademaster.app.engine.Analyzer
 import com.trademaster.app.engine.TfAnalysis
 import com.trademaster.app.engine.Signal
@@ -47,6 +52,7 @@ sealed interface Screen {
     data object Hub : Screen
     data object Overview : Screen
     data object Analysis : Screen
+    data object Paper : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -144,7 +150,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val u = Auth.restore()
             if (u != null) {
-                user = u; screen = Screen.Market; MonitorService.sync(app)
+                user = u; screen = Screen.Market; MonitorService.sync(app); loadPaper()
                 pendingSymbol?.let { pendingSymbol = null; openCoin(it) }
             }
             restoring = false
@@ -170,6 +176,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 user = Auth.login(username, password)
                 screen = Screen.Market
                 MonitorService.sync(getApplication())
+                loadPaper()
             } catch (e: AuthException) {
                 message = e.message
             } catch (e: Exception) {
@@ -199,18 +206,20 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun open(s: Screen) {
         if (s !is Screen.Chart) { stopChart(); returnTo = null }
+        if (s !is Screen.Paper) paperJob?.cancel()
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Admin) loadAdmin()
         if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
         if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
+        if (s is Screen.Paper) startPaper()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper -> open(Screen.Hub)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
@@ -257,6 +266,95 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             }
             analysisBusy = false
         }
+    }
+
+    // ---- paper (practice) trading ----
+    var paper by mutableStateOf(PaperAccount())
+        private set
+    var paperPrices by mutableStateOf<Map<String, Double>>(emptyMap())
+        private set
+    var paperMessage by mutableStateOf<String?>(null)
+        private set
+    var paperSymbol by mutableStateOf("BTCUSDT")
+    /** Filled by the chart's "paper trade this signal" button. */
+    var paperPrefill by mutableStateOf<Triple<Dir, Double, Double>?>(null)
+    private var paperJob: Job? = null
+
+    private fun paperKey() = user?.uid ?: "none"
+    private fun savePaper(a: PaperAccount) { paper = a; PaperStore.save(getApplication(), paperKey(), a) }
+
+    private fun loadPaper() {
+        paper = PaperStore.load(getApplication(), paperKey())
+        viewModelScope.launch { catchUp() }
+    }
+
+    /** Checks the time the app was closed using real candles, so a stop, target or liquidation is not missed. */
+    private suspend fun catchUp() {
+        for (sym in paper.positions.map { it.symbol }.distinct()) {
+            try {
+                val from = paper.positions.filter { it.symbol == sym }.minOf { it.checkedUntil }
+                val age = System.currentTimeMillis() - from
+                val iv = when { age < 16 * 3_600_000L -> "1m"; age < 80 * 3_600_000L -> "5m"; else -> "1h" }
+                var a = paper
+                for (k in Binance.candlesSince(sym, iv, from)) {
+                    if (k.time < from) continue
+                    a = Paper.tick(a, sym, k.high, k.low, k.time)
+                }
+                savePaper(Paper.stamp(a, sym, System.currentTimeMillis()))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun startPaper() {
+        paperJob?.cancel()
+        paperJob = viewModelScope.launch {
+            catchUp()
+            while (true) {
+                val syms = (paper.positions.map { it.symbol } + paperSymbol).toSet()
+                try {
+                    val pr = Binance.prices(syms)
+                    paperPrices = paperPrices + pr
+                    if (paper.positions.isNotEmpty()) {
+                        var a = paper
+                        val now = System.currentTimeMillis()
+                        for ((sym, price) in pr) a = Paper.stamp(Paper.tick(a, sym, price, price, now), sym, now)
+                        savePaper(a)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {}
+                kotlinx.coroutines.delay(3000)
+            }
+        }
+    }
+
+    fun paperOpen(market: Market, dir: Dir, lev: Int, margin: Double, tp: Double?, sl: Double?) {
+        val price = paperPrices[paperSymbol] ?: Double.NaN
+        val r = Paper.open(paper, paperSymbol, market, dir, lev, margin, price, tp, sl, System.currentTimeMillis(), System.nanoTime())
+        if (r.account != null) {
+            savePaper(r.account)
+            paperMessage = "Opened ${if (dir == Dir.LONG) "LONG" else "SHORT"} ${paperSymbol.removeSuffix("USDT")}"
+            paperPrefill = null
+        } else paperMessage = r.error
+    }
+
+    fun paperClose(id: Long) {
+        val p = paper.positions.firstOrNull { it.id == id } ?: return
+        val price = paperPrices[p.symbol] ?: return
+        savePaper(Paper.close(paper, p, price, "CLOSED BY YOU", System.currentTimeMillis()))
+        paperMessage = "Position closed"
+    }
+
+    fun paperReset() { savePaper(PaperAccount()); paperMessage = "Practice account reset to $10,000" }
+    fun clearPaperMessage() { paperMessage = null }
+
+    /** From a chart: open the practice screen with this coin and the latest signal's direction, TP and SL. */
+    fun paperTradeSignal(symbol: String, dir: Dir?, tp: Double, sl: Double) {
+        paperSymbol = symbol
+        paperPrefill = dir?.let { Triple(it, tp, sl) }
+        open(Screen.Paper)
     }
 
     fun dismissPopup() { popup = null }
