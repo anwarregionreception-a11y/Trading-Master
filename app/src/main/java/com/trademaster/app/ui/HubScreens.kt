@@ -98,9 +98,11 @@ fun HubScreen(vm: MainVM) {
             Spacer(Modifier.height(16.dp))
             T("TOOLS", Hx.cyan, 12.sp, bold = true)
             Spacer(Modifier.height(8.dp))
+            Tile("AI", "TRADING MASTER AI BOT", "Your AI market analyst: picks coins, reads charts, answers BUY / SELL / WAIT with reasons", Hx.neon, Modifier.fillMaxWidth()) { vm.open(Screen.Bot) }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("CH", "Charts & Signals", "70 strategies, live chart, TP/SL record", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.StrategyList) }
-                Tile("AI", "Market Analysis", "Trend, candles, RSI, MACD on 1m / 5m / 15m + 1h", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.Analysis) }
+                Tile("MA", "Market Analysis", "Trend, candles, RSI, MACD on 1m / 5m / 15m + 1h", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.Analysis) }
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

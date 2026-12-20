@@ -60,6 +60,7 @@ sealed interface Screen {
     data object Analysis : Screen
     data object Paper : Screen
     data object Scanner : Screen
+    data object Bot : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -203,6 +204,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     fun logout() {
         stopChart()
         ScanEngine.unbind()
+        bot.reset()
         MonitorService.stop(getApplication())
         popup = null
         Auth.logout()
@@ -222,13 +224,14 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
         if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Paper) startPaper()
+        if (s is Screen.Bot) bot.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot -> open(Screen.Hub)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
@@ -365,6 +368,9 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         paperPrefill = dir?.let { Triple(it, tp, sl) }
         open(Screen.Paper)
     }
+
+    // ---- AI bot ----
+    val bot = BotController(app, viewModelScope) { user?.uid ?: "none" }
 
     // ---- signal scanner (the work happens in ScanEngine, which the foreground service keeps alive) ----
     val scanOn get() = ScanEngine.on

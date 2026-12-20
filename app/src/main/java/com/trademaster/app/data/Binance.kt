@@ -64,6 +64,18 @@ object Binance {
         out
     }
 
+    /** Best bid and ask of every coin: symbol -> (bid, ask). */
+    suspend fun bookTickers(): Map<String, Pair<Double, Double>> = withContext(Dispatchers.IO) {
+        val arr = JSONArray(get("/api/v3/ticker/bookTicker"))
+        val out = HashMap<String, Pair<Double, Double>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val b = o.optString("bidPrice").toDoubleOrNull(); val a = o.optString("askPrice").toDoubleOrNull()
+            if (b != null && a != null && b > 0 && a > 0) out[o.getString("symbol")] = b to a
+        }
+        out
+    }
+
     /** Candles that opened at or after [start] (up to 1000). */
     suspend fun candlesSince(symbol: String, interval: String, start: Long): List<Candle> = withContext(Dispatchers.IO) {
         val arr = JSONArray(get("/api/v3/klines?symbol=$symbol&interval=$interval&startTime=$start&limit=1000"))

@@ -13,6 +13,7 @@ import com.trademaster.app.ui.AnalysisScreen
 import com.trademaster.app.ui.HubScreen
 import com.trademaster.app.ui.OverviewScreen
 import com.trademaster.app.ui.PaperScreen
+import com.trademaster.app.ui.BotScreen
 import com.trademaster.app.ui.ScanPopup
 import com.trademaster.app.ui.ScannerScreen
 import androidx.compose.ui.draw.blur
@@ -83,6 +84,7 @@ private fun Root(vm: MainVM) {
             Screen.Analysis -> AnalysisScreen(vm)
             Screen.Paper -> PaperScreen(vm)
             Screen.Scanner -> ScannerScreen(vm)
+            Screen.Bot -> BotScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)
