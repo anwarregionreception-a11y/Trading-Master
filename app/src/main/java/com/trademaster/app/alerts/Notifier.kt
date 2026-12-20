@@ -77,7 +77,7 @@ object Notifier {
                 .setContentText(e.text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(e.text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_ALERT)
+                .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setOnlyAlertOnce(false)
