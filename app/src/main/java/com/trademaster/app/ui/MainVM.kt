@@ -380,8 +380,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     private fun loadScan() { ScanEngine.bind(getApplication(), user?.uid ?: "none") }
     fun catchUpScan() = ScanEngine.catchUp()
-    fun chooseScanInterval(iv: String) = ScanEngine.setInterval(iv)
-    fun chooseScanMin(v: Int) = ScanEngine.setMinAgree(v)
+    fun chooseScanInterval(iv: String) = ScanEngine.chooseInterval(iv)
+    fun chooseScanMin(v: Int) = ScanEngine.chooseAgree(v)
     fun chooseScanPanel(v: Int) = ScanEngine.setPanel(v)
     fun toggleScan() = ScanEngine.toggle()
     fun scanFollow(id: String) = ScanEngine.follow(id)

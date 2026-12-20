@@ -109,8 +109,8 @@ object ScanEngine {
         } else { uid = null }
     }
 
-    fun setInterval(iv: String) { interval = iv; prefs().edit().putString("scan_iv", iv).apply() }
-    fun setMinAgree(v: Int) { minAgree = v; prefs().edit().putInt("scan_agree", v).apply() }
+    fun chooseInterval(iv: String) { interval = iv; prefs().edit().putString("scan_iv", iv).apply() }
+    fun chooseAgree(v: Int) { minAgree = v; prefs().edit().putInt("scan_agree", v).apply() }
     fun setPanel(v: Int) { panelSize = v; prefs().edit().putInt("scan_panel", v).apply() }
 
     fun toggle() { if (on) stop() else start() }
