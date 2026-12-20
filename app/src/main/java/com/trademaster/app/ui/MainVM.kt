@@ -239,12 +239,12 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         val c = chart
         if (c.symbol.isEmpty()) return
         val w = Watch(c.symbol, c.interval, chartStrategyId)
-        setWatches(if (isWatching()) watches.filter { it != w } else watches + w)
+        saveWatches(if (isWatching()) watches.filter { it != w } else watches + w)
     }
 
-    fun removeWatch(w: Watch) = setWatches(watches.filter { it != w })
+    fun removeWatch(w: Watch) = saveWatches(watches.filter { it != w })
 
-    private fun setWatches(list: List<Watch>) {
+    private fun saveWatches(list: List<Watch>) {
         watches = list
         AlertStore.setWatches(getApplication(), list)
         MonitorService.sync(getApplication())
