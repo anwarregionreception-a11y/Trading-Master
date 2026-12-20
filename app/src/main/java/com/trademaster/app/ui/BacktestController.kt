@@ -43,6 +43,11 @@ class BacktestController(private val scope: CoroutineScope) {
                 result = withContext(Dispatchers.Default) {
                     Backtest.run(symbol, interval, candles, fee, spread, Brain.SLIPPAGE) { done, total -> progress = "Testing strategy $done of $total on past data..." }
                 }
+                val base = result!!
+                val pat = withContext(Dispatchers.Default) {
+                    Backtest.runPatterns(candles, fee, spread, Brain.SLIPPAGE) { done, total -> progress = "Testing chart patterns ($done of $total steps)..." }
+                }
+                result = BtResult(base.symbol, base.interval, base.candles, base.fromTime, base.toTime, base.splitTime, base.costPct, base.strategies, base.byRegime, base.byFamily, base.topPicksOos, base.allOos, base.totalTrades, pat)
                 progress = "Done."
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = "Could not finish. Check your internet and try again."

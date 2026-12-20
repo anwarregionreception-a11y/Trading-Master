@@ -299,6 +299,18 @@ object Brain {
         reasons.add("Timeframes: " + readings.joinToString { "${it.tf} ${if (it.score > 0.05) "bullish" else if (it.score < -0.05) "bearish" else "neutral"}" } + ".")
         reasons.add("Expected move over ${i.horizonMin} min is about ${"%.3f".format(atrH / i.price * 100)}% (1 ATR); costs about ${"%.3f".format(cost * 100)}% round trip.")
         if (patterns.isNotEmpty()) reasons.add("Confirmed candle pattern: ${patterns.joinToString()}.")
+        // chart patterns and price-action zones: shown as evidence only. They do not change the score until a backtest supports them.
+        val cps = try { ChartPatterns.detect(mainC) } catch (e: Exception) { emptyList() }
+        for (p in cps.filter { it.status == PStatus.CONFIRMED && it.dir == dir }) reasons.add("Chart pattern on $main: ${p.name} confirmed (evidence only, not in the score).")
+        for (p in cps.filter { it.status == PStatus.CONFIRMED && it.dir == -dir }) warnings.add("Chart pattern against this signal on $main: ${p.name}.")
+        for (p in cps.filter { it.status == PStatus.FORMING }.take(2)) reasons.add("Forming on $main: ${p.name} (not confirmed).")
+        val pa = try { PriceAction.analyze(mainC) } catch (e: Exception) { null }
+        if (pa != null) {
+            reasons.add("Structure on $main: ${pa.structure}. ${pa.position}.")
+            for (e in pa.events.take(2)) reasons.add("$e (hypothesis, not validated).")
+            val z = pa.zones.firstOrNull { !it.touched && abs(it.low - i.price) / i.price < 0.004 || (i.price in it.low..it.high) }
+            if (z != null) warnings.add("Price is at an untested ${z.kind.lowercase()} ${com.trademaster.app.data.fmtPrice(z.low)} - ${com.trademaster.app.data.fmtPrice(z.high)} (hypothesis, not validated).")
+        }
         val sr = "Support ${if (main2.support.isNaN()) "-" else com.trademaster.app.data.fmtPrice(main2.support)} / Resistance ${if (main2.resistance.isNaN()) "-" else com.trademaster.app.data.fmtPrice(main2.resistance)}"
         if (!i.derivatives && dir == -1) warnings.add("Spot market: SELL means closing an existing position, not opening a short.")
         return BotSignal(

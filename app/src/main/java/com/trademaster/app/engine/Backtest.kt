@@ -21,6 +21,8 @@ class BtResult(
     val byRegime: Map<String, BtStats>, val byFamily: Map<String, BtStats>,
     /** Average out-of-sample result of the 10 strategies that looked best in-sample, against the average of all. */
     val topPicksOos: Double?, val allOos: Double?, val totalTrades: Int,
+    /** Chart pattern name to (in-sample, out-of-sample). Filled by [Backtest.runPatterns]. */
+    val patterns: Map<String, Pair<BtStats, BtStats>> = emptyMap(),
 )
 
 object Backtest {
@@ -96,6 +98,53 @@ object Backtest {
             if (oosAll.isNotEmpty()) oosAll.map { it.outOfSample.avgR }.average() else null,
             all.size,
         )
+    }
+
+    /**
+     * Walks through the history and, at every second candle, runs the pattern detectors on the candles up to that point only.
+     * A CONFIRMED pattern with a direction becomes a trade at that candle's close (same stop and target rule as the strategies).
+     * The same pattern is not traded again for 30 candles.
+     */
+    fun runPatterns(
+        candles: List<Candle>, feeRate: Double, spread: Double, slippage: Double, split: Double = 0.6, progress: (Int, Int) -> Unit = { _, _ -> },
+    ): Map<String, Pair<BtStats, BtStats>> {
+        val n = candles.size
+        val splitIdx = (n * split).toInt()
+        val costFrac = 2 * feeRate + spread + 2 * slippage
+        val last = HashMap<String, Int>()
+        val trades = HashMap<String, ArrayList<BtTrade>>()
+        val total = (n - 150) / 2
+        var done = 0
+        var idx = 150
+        while (idx < n - 1) {
+            if (done % 50 == 0) progress(done, total)
+            done++
+            val window = candles.subList(maxOf(0, idx - 299), idx + 1)
+            val found = try { ChartPatterns.detect(window) } catch (e: Exception) { emptyList() }
+            for (p in found) {
+                if (p.status != PStatus.CONFIRMED || p.dir == 0) continue
+                val key = p.name
+                if (idx - (last[key] ?: -1000) < 30) continue
+                val atr = ChartPatterns.atr(window)
+                if (atr.isNaN() || atr <= 0) continue
+                last[key] = idx
+                val buy = p.dir == 1
+                val e = candles[idx].close
+                val risk = atr * Signals.SL_ATR
+                val sg = Signal(idx, candles[idx].time, if (buy) Side.BUY else Side.SELL, e, if (buy) e + risk * Signals.REWARD_RISK else e - risk * Signals.REWARD_RISK, if (buy) e - risk else e + risk)
+                val oc = Signals.outcome(candles, sg)
+                val costR = costFrac * e / risk
+                val gross: Double
+                when (oc) {
+                    Outcome.TP -> gross = Signals.REWARD_RISK
+                    Outcome.SL -> gross = -1.0
+                    Outcome.OPEN -> { val end = idx + 120; if (end >= n) continue; gross = (candles[end].close - e) * (if (buy) 1.0 else -1.0) / risk }
+                }
+                trades.getOrPut(key) { ArrayList() }.add(BtTrade(0, idx, sg.time, sg.side, gross - costR, oc, holdBars(candles, sg, oc == Outcome.TP), null))
+            }
+            idx += 2
+        }
+        return trades.mapValues { (_, t) -> stats(t.filter { it.index < splitIdx - EMBARGO }) to stats(t.filter { it.index >= splitIdx }) }
     }
 
     private fun holdBars(c: List<Candle>, s: Signal, tp: Boolean): Int {

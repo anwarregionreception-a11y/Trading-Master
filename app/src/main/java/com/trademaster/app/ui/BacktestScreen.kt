@@ -136,6 +136,25 @@ private fun Results(r: BtResult, fmt: SimpleDateFormat) {
         }
     }
     Spacer(Modifier.height(10.dp))
+    T("CHART PATTERNS (same history, confirmed breakouts only)", Hx.cyan, 12.sp, bold = true)
+    Spacer(Modifier.height(6.dp))
+    Panel(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (r.patterns.isEmpty()) T("No confirmed pattern appeared in this history.", Hx.dim, 11.sp)
+            for ((k, v) in r.patterns.entries.sortedByDescending { it.value.second.n }) {
+                val o = v.second
+                Column {
+                    Row {
+                        T(k, Hx.text, 11.sp, bold = true, modifier = Modifier.weight(1f))
+                        T(if (o.n == 0) "no out-of-sample trades" else "${o.n} trades  ${r2(o.avgR)}", if (o.n == 0) Hx.dim else col(o.avgR), 11.sp, bold = true)
+                    }
+                    T("in-sample ${v.first.n} trades ${r2(v.first.avgR)}${if (o.n in 1..29) "   (under 30 out-of-sample trades: weak evidence)" else ""}", Hx.dim, 9.sp)
+                }
+            }
+            T("A pattern is traded at the candle where it is found, using only candles up to that point.", Hx.dim, 9.sp)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
     T("BY MARKET REGIME (all trades)", Hx.cyan, 12.sp, bold = true)
     Spacer(Modifier.height(6.dp))
     Panel(Modifier.fillMaxWidth()) {
