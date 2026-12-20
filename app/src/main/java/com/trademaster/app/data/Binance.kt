@@ -64,6 +64,26 @@ object Binance {
         out
     }
 
+    /** Up to [total] closed candles, oldest first, fetched page by page backwards from now. */
+    suspend fun candlesPaged(symbol: String, interval: String, total: Int, progress: (Int) -> Unit = {}): List<Candle> = withContext(Dispatchers.IO) {
+        var out = ArrayList<Candle>()
+        var end: Long? = null
+        while (out.size < total) {
+            val q = "/api/v3/klines?symbol=$symbol&interval=$interval&limit=1000" + (end?.let { "&endTime=$it" } ?: "")
+            val arr = JSONArray(get(q))
+            if (arr.length() == 0) break
+            val page = List(arr.length()) { i ->
+                val k = arr.getJSONArray(i)
+                Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(5).toDouble())
+            }
+            out = ArrayList(page + out)
+            end = page.first().time - 1
+            progress(minOf(out.size, total))
+            if (arr.length() < 1000) break
+        }
+        out.dropLast(1).takeLast(total)   // the newest candle is still forming
+    }
+
     /** Best bid and ask of every coin: symbol -> (bid, ask). */
     suspend fun bookTickers(): Map<String, Pair<Double, Double>> = withContext(Dispatchers.IO) {
         val arr = JSONArray(get("/api/v3/ticker/bookTicker"))

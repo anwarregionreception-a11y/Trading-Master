@@ -61,6 +61,7 @@ sealed interface Screen {
     data object Paper : Screen
     data object Scanner : Screen
     data object Bot : Screen
+    data object Backtest : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -205,6 +206,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         stopChart()
         ScanEngine.unbind()
         bot.reset()
+        backtest.reset()
         MonitorService.stop(getApplication())
         popup = null
         Auth.logout()
@@ -231,7 +233,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest -> open(Screen.Hub)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
@@ -371,6 +373,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     // ---- AI bot ----
     val bot = BotController(app, viewModelScope) { user?.uid ?: "none" }
+    val backtest = BacktestController(viewModelScope)
 
     // ---- signal scanner (the work happens in ScanEngine, which the foreground service keeps alive) ----
     val scanOn get() = ScanEngine.on
