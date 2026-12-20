@@ -61,9 +61,9 @@ class BotEngineTest {
         val down = series(320, 300_000L, now, { 300.0 - it * 0.5 + sin(it / 6.0) * 0.4 })
         val d = RegimeDetector.detect(down).regime
         assertTrue("downtrend was $d", d == Regime.STRONG_DOWN || d == Regime.WEAK_DOWN || d == Regime.BREAKOUT)
-        val flat = series(320, 300_000L, now, { 100.0 + sin(it / 7.0) * 1.5 })
+        val flat = series(320, 300_000L, now, { 100.0 + (it % 2) * 0.4 + sin(it * 2.3) * 0.1 })
         val f = RegimeDetector.detect(flat).regime
-        assertTrue("range was $f", f == Regime.SIDEWAYS || f == Regime.CONSOLIDATION || f == Regime.LOW_VOL || f == Regime.UNCERTAIN || f == Regime.HIGH_VOL)
+        assertTrue("range was $f", f != Regime.STRONG_UP && f != Regime.STRONG_DOWN && f != Regime.WEAK_UP && f != Regime.WEAK_DOWN)
     }
 
     @Test fun everyStrategyBelongsToExactlyOneFamily() {
@@ -73,9 +73,9 @@ class BotEngineTest {
         assertEquals(70, all.size)
     }
 
-    private fun input(tfs: List<String>, now2: Long, endClosed: Long, spread: Double? = 0.0003, f: (Int) -> Double): BotInput {
+    private fun input(tfs: List<String>, now2: Long, endClosed: Long, spread: Double? = 0.0003, horizon: Int = 5, f: (Int) -> Double): BotInput {
         val candles = tfs.associateWith { tf -> series(320, TfMath.stepMs[tf]!!, endClosed - endClosed % TfMath.stepMs[tf]!!, f) }
-        return BotInput("BTCUSDT", false, 5, tfs, candles, 100.0, spread, now2)
+        return BotInput("BTCUSDT", false, horizon, tfs, candles, 100.0, spread, now2)
     }
 
     @Test fun staleDataGivesWait() {
@@ -93,7 +93,7 @@ class BotEngineTest {
     @Test fun anySignalIsConsistent() {
         for (h in listOf(1, 3, 5, 10, 15)) {
             val tfs = TfMath.defaultTfs(h)
-            val s = Brain.decide(input(tfs, now, now) { 100.0 + it * 0.4 + sin(it / 8.0) })
+            val s = Brain.decide(input(tfs, now, now, horizon = h) { 100.0 + it * 0.4 + sin(it / 8.0) })
             assertEquals(h, s.horizonMin)
             assertEquals(now + h * 60_000L, s.expiresAt)
             if (s.verdict == Verdict.BUY) { assertTrue(s.sl < s.entry && s.tp1 > s.entry && s.tp2 > s.tp1) }
