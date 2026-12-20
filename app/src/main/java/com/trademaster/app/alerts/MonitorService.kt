@@ -26,6 +26,7 @@ class MonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loop: Job? = null
     private var detector: UnusualDetector? = null
+    private var detectorFutures = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,7 +44,8 @@ class MonitorService : Service() {
             val unusual = AlertStore.unusualOn(this)
             val watches = AlertStore.watches(this)
             if (!unusual && watches.isEmpty() && !AlertStore.scanOn(this)) { stopSelf(); return }
-            if (unusual && detector == null) detector = UnusualDetector { deliver(it) }.also { it.start() }
+            if (detector != null && detectorFutures != com.trademaster.app.data.Binance.futures) { detector?.stop(); detector = null }
+            if (unusual && detector == null) { detectorFutures = com.trademaster.app.data.Binance.futures; detector = UnusualDetector { deliver(it) }.also { it.start() } }
             if (!unusual) { detector?.stop(); detector = null }
             for (w in watches) {
                 try { check(w) } catch (_: Exception) {}

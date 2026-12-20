@@ -43,6 +43,9 @@ object ScanEngine {
     /** 70 = all strategies, 20 = the 20 popular ones. */
     var panelSize by mutableIntStateOf(70)
         private set
+    /** How many of the most liquid coins each cycle covers: 30, 60 or 100. */
+    var coinCount by mutableIntStateOf(30)
+        private set
     var status by mutableStateOf("Scanner is off")
         private set
     var symbols by mutableStateOf<List<String>>(emptyList())
@@ -64,6 +67,7 @@ object ScanEngine {
 
     /** Called at login, and again by the service when Android restarts it after killing the app. */
     fun bind(context: Context, userId: String) {
+        Binance.loadSource(context)
         if (uid == userId && app != null) return
         unbind(keepSetting = true)
         app = context.applicationContext
@@ -73,6 +77,7 @@ object ScanEngine {
         interval = prefs().getString("scan_iv", "5m") ?: "5m"
         minAgree = prefs().getInt("scan_agree", 70)
         panelSize = prefs().getInt("scan_panel", 70)
+        coinCount = prefs().getInt("scan_coins", 30)
         evalJob = scope.launch {
             catchUpNow()
             while (true) {
@@ -111,6 +116,7 @@ object ScanEngine {
 
     fun chooseInterval(iv: String) { interval = iv; prefs().edit().putString("scan_iv", iv).apply() }
     fun chooseAgree(v: Int) { minAgree = v; prefs().edit().putInt("scan_agree", v).apply() }
+    fun chooseCoinCount(v: Int) { coinCount = v; prefs().edit().putInt("scan_coins", v).apply() }
     fun setPanel(v: Int) { panelSize = v; prefs().edit().putInt("scan_panel", v).apply() }
 
     fun toggle() { if (on) stop() else start() }
@@ -141,9 +147,15 @@ object ScanEngine {
         val step = Scan.intervalMs[iv] ?: return
         val panel = if (panelSize >= 50) Strategies.all else Strategies.base
         val minVoters = Consensus.minVoters(panel.size)
-        val coins = Binance.coins().filter { it.quoteVolume >= 5_000_000 }.take(30).map { it.symbol }
+        // liquid coins only: 24h volume at least 5M USDT, spread at most 0.15%, no stablecoin pairs
+        val stable = setOf("USDC", "FDUSD", "TUSD", "USDP", "DAI", "EUR", "AEUR", "BUSD", "USDE", "XUSD", "PAXG")
+        val books = try { Binance.bookTickers() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+        val coins = Binance.coins().filter { c ->
+            c.quoteVolume >= 5_000_000 && c.base !in stable &&
+                (books[c.symbol]?.let { (it.second - it.first) / it.first <= 0.0015 } ?: true)
+        }.take(coinCount).map { it.symbol }
         symbols = coins
-        val gate = Semaphore(6)
+        val gate = Semaphore(8)
         coroutineScope {
             val jobs = coins.map { sym ->
                 async(Dispatchers.IO) { sym to gate.withPermit { try { Binance.candles(sym, iv, 300) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } }

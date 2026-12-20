@@ -63,6 +63,7 @@ sealed interface Screen {
     data object Bot : Screen
     data object Backtest : Screen
     data object Patterns : Screen
+    data object Records : Screen
     data object StrategyList : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
@@ -142,7 +143,22 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         private set
     private var returnTo: Screen? = null
 
+    /** Which Binance market feeds every screen: spot or USDT perpetual futures. */
+    var futuresData by mutableStateOf(false)
+        private set
+
+    fun chooseDataSource(futures: Boolean) {
+        if (futures == futuresData) return
+        Binance.chooseSource(getApplication(), futures)
+        futuresData = futures
+        coins = emptyList()
+        paperPrices = emptyMap()
+        loadCoins()
+    }
+
     init {
+        Binance.loadSource(getApplication())
+        futuresData = Binance.futures
         combos = loadCombos()
         watches = AlertStore.watches(app)
         unusualOn = AlertStore.unusualOn(app)
@@ -234,7 +250,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
@@ -375,12 +391,15 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     // ---- AI bot ----
     val bot = BotController(app, viewModelScope) { user?.uid ?: "none" }
     val backtest = BacktestController(viewModelScope)
+    val records = RecordsController(viewModelScope)
 
     // ---- signal scanner (the work happens in ScanEngine, which the foreground service keeps alive) ----
     val scanOn get() = ScanEngine.on
     val scanInterval get() = ScanEngine.interval
     val scanMin get() = ScanEngine.minAgree
     val scanPanel get() = ScanEngine.panelSize
+    val scanCoins get() = ScanEngine.coinCount
+    fun chooseScanCoins(v: Int) = ScanEngine.chooseCoinCount(v)
     val scanStatusText get() = ScanEngine.status
     val scanSymbols get() = ScanEngine.symbols
     val scanCursor get() = ScanEngine.cursor

@@ -25,11 +25,25 @@ data class Coin(
 
 /** Binance public market data (no account and no key needed). */
 object Binance {
-    private val hosts = listOf("https://api.binance.com", "https://data-api.binance.vision")
+    private val spotHosts = listOf("https://api.binance.com", "https://data-api.binance.vision")
+    private val futuresHosts = listOf("https://fapi.binance.com")
 
-    private fun get(path: String): String {
+    /** true = USDT-margined perpetual futures data, false = spot data. Every call below follows this switch. */
+    @Volatile var futures: Boolean = false
+        private set
+
+    fun loadSource(c: android.content.Context) { futures = c.applicationContext.getSharedPreferences("tm", 0).getBoolean("data_futures", false) }
+    fun chooseSource(c: android.content.Context, f: Boolean) { futures = f; c.applicationContext.getSharedPreferences("tm", 0).edit().putBoolean("data_futures", f).apply() }
+
+    private fun route(path: String): String = if (!futures) path else when {
+        path.startsWith("/api/v3/ticker/price") -> "/fapi/v1/ticker/price"
+        else -> path.replace("/api/v3/", "/fapi/v1/")
+    }
+
+    private fun get(rawPath: String): String {
         var last: Exception? = null
-        for (host in hosts) {
+        val path = route(rawPath)
+        for (host in (if (futures) futuresHosts else spotHosts)) {
             try {
                 val c = URL(host + path).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000
@@ -57,8 +71,10 @@ object Binance {
         val q = java.net.URLEncoder.encode(JSONArray(symbols.toList()).toString(), "UTF-8")
         val arr = JSONArray(get("/api/v3/ticker/price?symbols=$q"))
         val out = HashMap<String, Double>()
+        val want = symbols.toSet()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
+            if (o.getString("symbol") !in want) continue
             o.getString("price").toDoubleOrNull()?.let { out[o.getString("symbol")] = it }
         }
         out
@@ -112,7 +128,7 @@ object Binance {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val sym = o.getString("symbol")
-            if (!sym.endsWith("USDT")) continue
+            if (!sym.endsWith("USDT") || sym.contains("_")) continue
             val base = sym.removeSuffix("USDT")
             if (base.isEmpty() || base.endsWith("UP") || base.endsWith("DOWN") || base.endsWith("BULL") || base.endsWith("BEAR")) continue
             val price = o.optString("lastPrice", "0").toDoubleOrNull() ?: 0.0
@@ -134,7 +150,7 @@ class LiveKline(
     @Volatile private var stopped = false
     @Volatile private var socket: WebSocket? = null
     @Volatile private var hostIndex = 0
-    private val wsHosts = listOf(
+    private val wsHosts get() = if (Binance.futures) listOf("wss://fstream.binance.com/ws") else listOf(
         "wss://stream.binance.com:443/ws",
         "wss://data-stream.binance.vision/ws",
         "wss://stream.binance.com:9443/ws",

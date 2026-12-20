@@ -147,6 +147,12 @@ fun ScannerScreen(vm: MainVM) {
                 Chip2("POPULAR 20", vm.scanPanel < 50, Hx.cyan, Modifier.weight(1f)) { vm.chooseScanPanel(20) }
             }
             Spacer(Modifier.height(8.dp))
+            T("How many coins to scan (most liquid first)", Hx.dim, 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                for (n in listOf(30, 60, 100)) Chip2("$n", vm.scanCoins == n, Hx.cyan, Modifier.weight(1f)) { vm.chooseScanCoins(n) }
+            }
+            T("More coins = more chances but slower cycles and more battery and data. Coins need 24h volume over 5M USDT and a tight spread.", Hx.dim, 9.sp, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(8.dp))
             T("How many of the voting strategies must agree", Hx.dim, 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 for (m in listOf(60, 70, 80, 90)) Chip2("$m%", vm.scanMin == m, Hx.amber, Modifier.weight(1f)) { vm.chooseScanMin(m) }

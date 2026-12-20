@@ -23,7 +23,7 @@ class UnusualDetector(private val onEvent: (AlertEvent) -> Unit) {
     @Volatile private var stopped = false
     @Volatile private var socket: WebSocket? = null
     @Volatile private var hostIndex = 0
-    private val hosts = listOf(
+    private val hosts get() = if (com.trademaster.app.data.Binance.futures) listOf("wss://fstream.binance.com/ws/!miniTicker@arr") else listOf(
         "wss://stream.binance.com:443/ws/!miniTicker@arr",
         "wss://data-stream.binance.vision/ws/!miniTicker@arr",
         "wss://stream.binance.com:9443/ws/!miniTicker@arr",

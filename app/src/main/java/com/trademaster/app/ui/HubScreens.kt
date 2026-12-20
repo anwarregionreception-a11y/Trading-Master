@@ -95,6 +95,20 @@ fun HubScreen(vm: MainVM) {
                     T(pct(c.changePct), chg(c.changePct), 11.sp, bold = true)
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            T("DATA SOURCE", Hx.dim, 10.sp)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, f) in listOf("SPOT" to false, "FUTURES" to true)) {
+                    val on = vm.futuresData == f
+                    Box(
+                        Modifier.weight(1f).border(1.dp, if (on) Hx.neon else Hx.line, RoundedCornerShape(8.dp))
+                            .background(if (on) Hx.neon.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { vm.chooseDataSource(f) }.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { T(label, if (on) Hx.neon else Hx.dim, 12.sp, bold = on) }
+                }
+            }
+            T("Charts, scanner, bot, backtests and paper prices follow this switch. Binance USDT perpetual futures data = real futures prices and coins.", Hx.dim, 9.sp, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(16.dp))
             T("TOOLS", Hx.cyan, 12.sp, bold = true)
             Spacer(Modifier.height(8.dp))
@@ -121,7 +135,7 @@ fun HubScreen(vm: MainVM) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile("RC", "Strategy Records", "Saved online for everyone. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
+                Tile("RC", "Strategy Records", "Leaderboard: which strategy hit the most TP", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Records) }
                 Spacer(Modifier.weight(1f))
             }
             if (vm.user?.owner == true) {
