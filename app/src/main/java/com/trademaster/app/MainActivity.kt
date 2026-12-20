@@ -13,6 +13,10 @@ import com.trademaster.app.ui.AnalysisScreen
 import com.trademaster.app.ui.HubScreen
 import com.trademaster.app.ui.OverviewScreen
 import com.trademaster.app.ui.PaperScreen
+import com.trademaster.app.ui.ScanPopup
+import com.trademaster.app.ui.ScannerScreen
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -59,7 +63,7 @@ class MainActivity : ComponentActivity() {
         vm.openFromNotification(sym)
     }
 
-    override fun onStart() { super.onStart(); AlertBus.foreground = true }
+    override fun onStart() { super.onStart(); AlertBus.foreground = true; vm.catchUpScan() }
     override fun onStop() { AlertBus.foreground = false; super.onStop() }
 }
 
@@ -68,6 +72,7 @@ private fun Root(vm: MainVM) {
     val screen = vm.screen
     BackHandler(enabled = screen !is Screen.Login && screen !is Screen.Market) { vm.back() }
     Box(Modifier.fillMaxSize().background(Hx.bg).systemBarsPadding()) {
+      Box(Modifier.fillMaxSize().then(if (vm.scanPopup != null) Modifier.blur(14.dp) else Modifier)) {
         when (screen) {
             Screen.Login -> LoginScreen(vm)
             Screen.Market -> MarketScreen(vm)
@@ -77,10 +82,13 @@ private fun Root(vm: MainVM) {
             Screen.Overview -> OverviewScreen(vm)
             Screen.Analysis -> AnalysisScreen(vm)
             Screen.Paper -> PaperScreen(vm)
+            Screen.Scanner -> ScannerScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)
         }
+      }
         AlertPopup(vm)
+        ScanPopup(vm)
     }
 }

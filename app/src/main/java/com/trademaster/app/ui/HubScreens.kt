@@ -109,8 +109,13 @@ fun HubScreen(vm: MainVM) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("SC", "Signal Scanner", "Radar finds signals with TP/SL. Follow and track results", Hx.amber, Modifier.weight(1f)) { vm.open(Screen.Scanner) }
                 Tile("PT", "Paper Trading", "Practice Spot + Futures with fake money", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Paper) }
-                Tile("RC", "Signal Records", "Which strategies hit, saved online. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("RC", "Strategy Records", "Which strategies hit, saved online. Coming soon.", Hx.dim, Modifier.weight(1f), enabled = false) {}
+                Spacer(Modifier.weight(1f))
             }
             if (vm.user?.owner == true) {
                 Spacer(Modifier.height(10.dp))

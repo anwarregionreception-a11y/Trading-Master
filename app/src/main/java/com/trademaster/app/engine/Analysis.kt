@@ -33,6 +33,7 @@ class TfAnalysis(
     val dataOk: Boolean,
     /** +1 / -1 / 0: price against EMA50 and SMA200. Used to compare short charts with the 1h trend. */
     val trend: Int,
+    val atr: Double = Double.NaN,
 )
 
 /**
@@ -209,7 +210,7 @@ object Analyzer {
         var evidence = when { abs(score) >= 6 -> "HIGH"; abs(score) >= 4 -> "MEDIUM"; else -> "LOW" }
         if (conflicts.size >= 2 && evidence == "HIGH") evidence = "MEDIUM"
         if (bias == Bias.NEUTRAL) reasons.add(0, "Evidence is too weak or mixed for a direction (score $score of ${maxScore}).")
-        return TfAnalysis(interval, bias, score, maxScore, evidence, price, c[last].time, readings, patterns, conflicts, reasons, support, resistance, hiVol, quality, true, trend)
+        return TfAnalysis(interval, bias, score, maxScore, evidence, price, c[last].time, readings, patterns, conflicts, reasons, support, resistance, hiVol, quality, true, trend, atr[last])
     }
 
     private fun stochRsi(rsi: DoubleArray, p: Int = 14): DoubleArray {

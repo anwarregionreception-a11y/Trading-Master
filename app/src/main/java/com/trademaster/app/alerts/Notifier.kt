@@ -92,6 +92,21 @@ object Notifier {
         h.postDelayed({ post() }, 30_000)
     }
 
+    /** A louder three-beep warning plus a long buzz, used for the signal scanner popup. */
+    fun warning(context: Context) {
+        val app = context.applicationContext
+        try {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
+            tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 700)
+            Handler(Looper.getMainLooper()).postDelayed({ try { tg.release() } catch (_: Exception) {} }, 1500)
+        } catch (_: Exception) {}
+        try {
+            val v = app.getSystemService(Vibrator::class.java)
+            if (Build.VERSION.SDK_INT >= 26) v?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250, 120, 450), -1))
+            else @Suppress("DEPRECATION") v?.vibrate(longArrayOf(0, 250, 120, 250, 120, 450), -1)
+        } catch (_: Exception) {}
+    }
+
     /** Sound and buzz for the popup while the app is open. */
     fun beep(context: Context) {
         val app = context.applicationContext
