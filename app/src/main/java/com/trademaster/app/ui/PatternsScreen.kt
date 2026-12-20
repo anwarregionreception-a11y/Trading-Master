@@ -75,9 +75,7 @@ fun PatternsScreen(vm: MainVM) {
             Panel(Modifier.fillMaxWidth()) {
                 Column {
                     T("COIN", Hx.dim, 10.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (s in symbols) Chip(s.removeSuffix("USDT"), s == symbol) { symbol = s }
-                    }
+                    CoinPicker(vm, symbol, Hx.neon) { symbol = it }
                     Spacer(Modifier.height(8.dp))
                     T("TIMEFRAME", Hx.dim, 10.sp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

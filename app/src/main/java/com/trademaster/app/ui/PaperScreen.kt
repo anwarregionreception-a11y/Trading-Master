@@ -116,10 +116,7 @@ private fun TradeTab(vm: MainVM, onOpened: () -> Unit) {
     }
     val price = vm.paperPrices[vm.paperSymbol]
     val symbols = if (vm.coins.isEmpty()) listOf("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT") else vm.coins.take(20).map { it.symbol }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val all = if (vm.paperSymbol in symbols) symbols else listOf(vm.paperSymbol) + symbols
-        for (s in all) Chip(s.removeSuffix("USDT"), s == vm.paperSymbol, Hx.cyan) { vm.paperSymbol = s }
-    }
+    CoinPicker(vm, vm.paperSymbol, Hx.cyan) { vm.paperSymbol = it }
     Spacer(Modifier.height(8.dp))
     Panel(Modifier.fillMaxWidth()) {
         Column {

@@ -199,16 +199,7 @@ fun AnalysisScreen(vm: MainVM) {
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
         TopBar("> MARKET ANALYSIS", "Real Binance candles. Educational reading, not advice.", onBack = { vm.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in symbols) {
-                    val on = s == vm.analysisSymbol
-                    Box(
-                        Modifier.border(1.dp, if (on) Hx.cyan else Hx.line, RoundedCornerShape(16.dp))
-                            .background(if (on) Hx.cyan.copy(alpha = 0.15f) else Color.Transparent, RoundedCornerShape(16.dp))
-                            .clickable { vm.pickAnalysisCoin(s) }.padding(horizontal = 12.dp, vertical = 7.dp),
-                    ) { T(s.removeSuffix("USDT"), if (on) Hx.cyan else Hx.dim, 12.sp, bold = on) }
-                }
-            }
+            CoinPicker(vm, vm.analysisSymbol, Hx.cyan) { vm.pickAnalysisCoin(it) }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((iv, label) in ANALYSIS_TF) {

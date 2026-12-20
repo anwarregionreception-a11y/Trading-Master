@@ -58,9 +58,7 @@ fun BacktestScreen(vm: MainVM) {
             Panel(Modifier.fillMaxWidth()) {
                 Column {
                     T("COIN", Hx.dim, 10.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (s in (if (symbol in symbols) symbols else listOf(symbol) + symbols)) C4(s.removeSuffix("USDT"), s == symbol, Hx.cyan) { symbol = s }
-                    }
+                    CoinPicker(vm, symbol, Hx.cyan) { symbol = it }
                     Spacer(Modifier.height(8.dp))
                     T("CANDLE SIZE", Hx.dim, 10.sp)
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
