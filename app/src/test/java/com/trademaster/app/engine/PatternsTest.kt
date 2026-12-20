@@ -18,7 +18,7 @@ class PatternsTest {
         }
         var prev = closes[0]
         return closes.mapIndexed { i, c ->
-            val k = Candle(t0 + i * 300_000L, prev, maxOf(prev, c) + 0.05, minOf(prev, c) - 0.05, c, 1000.0)
+            val k = Candle(t0 + i * 300_000L, prev, c + 0.05, c - 0.05, c, 1000.0)
             prev = c; k
         }
     }
