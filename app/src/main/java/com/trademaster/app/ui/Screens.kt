@@ -129,8 +129,8 @@ fun MarketScreen(vm: MainVM) {
                 vm.open(Screen.Hub)
             }
             Spacer(Modifier.height(14.dp))
-            MarketCard("FOREX", "Currency pairs. Being prepared, not available yet.", Hx.dim) {
-                vm.say("Forex is not ready yet. Use Crypto for now.")
+            MarketCard("FOREX", "IQ Option style pairs. Signals and time-based practice trades.", Hx.cyan) {
+                vm.open(Screen.Forex)
             }
             vm.message?.let {
                 Spacer(Modifier.height(14.dp))

@@ -1,0 +1,66 @@
+package com.trademaster.app.data
+
+import com.trademaster.app.engine.Candle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+class FxPair(val code: String, val group: String) {
+    val label get() = code.substring(0, 3) + "/" + code.substring(3)
+    val yahoo get() = "$code=X"
+}
+
+/**
+ * Currency-pair data. IQ Option has no public data feed and its login must not be used by other apps, so prices come from
+ * Yahoo Finance's public chart endpoint. It is unofficial: it can be delayed by a minute or two, can change, and does not
+ * match IQ Option's own prices exactly. On weekends the real forex market is closed; IQ Option's weekend "OTC" prices are
+ * made by IQ Option itself and cannot be read from anywhere else.
+ */
+object Forex {
+    val pairs: List<FxPair> =
+        listOf("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD").map { FxPair(it, "Major") } +
+            listOf(
+                "EURGBP", "EURJPY", "GBPJPY", "EURCHF", "EURAUD", "EURCAD", "EURNZD", "GBPCHF", "GBPAUD", "GBPCAD", "GBPNZD",
+                "AUDJPY", "AUDCAD", "AUDCHF", "AUDNZD", "CADJPY", "CADCHF", "CHFJPY", "NZDJPY", "NZDCAD", "NZDCHF",
+            ).map { FxPair(it, "Minor") } +
+            listOf("USDZAR", "USDTRY", "USDMXN", "USDSGD", "USDHKD", "USDNOK", "USDSEK", "USDPLN", "USDTHB", "USDINR").map { FxPair(it, "Exotic") }
+
+    private val hosts = listOf("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
+
+    private fun get(path: String): String {
+        var last: Exception? = null
+        for (h in hosts) {
+            try {
+                val c = URL(h + path).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 15000
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                if (c.responseCode in 200..299) return c.inputStream.bufferedReader().use { it.readText() }
+                last = IOException("HTTP ${c.responseCode}")
+            } catch (e: Exception) { last = e }
+        }
+        throw last ?: IOException("No answer")
+    }
+
+    class Series(val candles: List<Candle>, val price: Double)
+
+    /** Closed candles (the forming one is removed) and the latest quote. [interval] is 1m, 5m, 15m or 1h. */
+    suspend fun series(p: FxPair, interval: String): Series = withContext(Dispatchers.IO) {
+        val range = when (interval) { "1m" -> "5d"; "5m" -> "1mo"; "15m" -> "1mo"; else -> "3mo" }
+        val root = JSONObject(get("/v8/finance/chart/${p.yahoo}?interval=$interval&range=$range"))
+        val r = root.getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+        val ts = r.optJSONArray("timestamp") ?: throw IOException("No data")
+        val q = r.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0)
+        val o = q.getJSONArray("open"); val h = q.getJSONArray("high"); val l = q.getJSONArray("low"); val c = q.getJSONArray("close")
+        val out = ArrayList<Candle>()
+        for (i in 0 until ts.length()) {
+            if (c.isNull(i)) continue
+            val cl = c.getDouble(i)
+            out.add(Candle(ts.getLong(i) * 1000L, if (o.isNull(i)) cl else o.getDouble(i), if (h.isNull(i)) cl else h.getDouble(i), if (l.isNull(i)) cl else l.getDouble(i), cl, 0.0))
+        }
+        val price = r.getJSONObject("meta").optDouble("regularMarketPrice", out.lastOrNull()?.close ?: Double.NaN)
+        Series(out.dropLast(1).takeLast(600), price)
+    }
+}
