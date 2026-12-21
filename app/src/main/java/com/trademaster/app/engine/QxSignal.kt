@@ -85,7 +85,7 @@ object QxSignal {
         // buy range / sell range: nearest zone or level below / above price, and where entering is not chasing
         val px = c.last().close
         val atr = if (a.atr.isNaN() || a.atr <= 0) (a.resistance - a.support).coerceAtLeast(px * 0.0005) / 10 else a.atr
-        val fp = com.trademaster.app.data::fmtPrice
+        val fp: (Double) -> String = { com.trademaster.app.data.fmtPrice(it) }
         val below = pa?.zones?.filter { it.high <= px && it.bullish }?.maxByOrNull { it.high }
         val above = pa?.zones?.filter { it.low >= px && !it.bullish }?.minByOrNull { it.low }
         val buyR = if (below != null) "${fp(below.low)} to ${fp(below.high)} (${below.kind.lowercase()}, hypothesis)" else "${fp(a.support - 0.25 * atr)} to ${fp(a.support + 0.25 * atr)} (near support ${fp(a.support)})"
