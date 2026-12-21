@@ -93,7 +93,7 @@ fun ForexScreen(vm: MainVM) {
                     Panel(Modifier.fillMaxWidth()) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                T(fx.pair.substring(0, 3) + " / " + fx.pair.substring(3), Hx.text, 16.sp, bold = true, modifier = Modifier.weight(1f))
+                                T(Forex.pretty(fx.pair), Hx.text, 16.sp, bold = true, modifier = Modifier.weight(1f))
                                 T(px(fx.price), Hx.neon, 18.sp, bold = true)
                             }
                             T("Balance (practice) $" + String.format(Locale.US, "%.2f", acc.balance), Hx.dim, 11.sp)
@@ -138,7 +138,7 @@ fun ForexScreen(vm: MainVM) {
                             val left = ((t.expiryTime - now) / 1000).coerceAtLeast(0)
                             Panel(Modifier.fillMaxWidth().padding(top = 5.dp)) {
                                 Row {
-                                    T("${t.pair.substring(0, 3)}/${t.pair.substring(3)}  ${if (t.up) "UP" else "DOWN"}  $${t.stake}", if (t.up) Hx.neon else Hx.red, 12.sp, bold = true, modifier = Modifier.weight(1f))
+                                    T("${Forex.pretty(t.pair)}  ${if (t.up) "UP" else "DOWN"}  $${t.stake}", if (t.up) Hx.neon else Hx.red, 12.sp, bold = true, modifier = Modifier.weight(1f))
                                     T(if (left > 0) String.format(Locale.US, "%d:%02d left", left / 60, left % 60) else "settling...", Hx.amber, 12.sp)
                                 }
                                 T("entry ${px(t.entry)}   payout ${t.payoutPct}%", Hx.dim, 10.sp)
@@ -173,7 +173,7 @@ fun ForexScreen(vm: MainVM) {
                         Panel(Modifier.fillMaxWidth().padding(bottom = 6.dp), border = if (s.up) Hx.neon else Hx.red) {
                             Column {
                                 Row {
-                                    T("${s.pair.substring(0, 3)}/${s.pair.substring(3)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f))
+                                    T("${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f))
                                     T(if (s.up) "UP (CALL)" else "DOWN (PUT)", if (s.up) Hx.neon else Hx.red, 13.sp, bold = true)
                                 }
                                 T("${s.agree} of ${s.voters} strategies agree on ${s.interval}.  Price ${px(s.price)}.  Suggested expiry ${s.interval.removeSuffix("m")} min.", Hx.dim, 10.sp)
@@ -206,7 +206,7 @@ fun ForexScreen(vm: MainVM) {
                     for (t in done.take(60)) {
                         Panel(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
                             Row {
-                                T("${t.pair.substring(0, 3)}/${t.pair.substring(3)} ${if (t.up) "UP" else "DOWN"} ${t.expiryMin}m", Hx.text, 11.sp, bold = true, modifier = Modifier.weight(1f))
+                                T("${Forex.pretty(t.pair)} ${if (t.up) "UP" else "DOWN"} ${t.expiryMin}m", Hx.text, 11.sp, bold = true, modifier = Modifier.weight(1f))
                                 T("${t.status.name}  ${String.format(Locale.US, "%+.2f", t.pnl)}", when (t.status) { TStatus.WIN -> Hx.neon; TStatus.LOSS -> Hx.red; else -> Hx.dim }, 11.sp, bold = true)
                             }
                             T("entry ${px(t.entry)}  exit ${px(t.exit ?: Double.NaN)}", Hx.dim, 9.sp)

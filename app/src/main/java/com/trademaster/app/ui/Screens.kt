@@ -136,6 +136,10 @@ fun MarketScreen(vm: MainVM) {
             MarketCard("QUOTEX SIGNALS", "Pick a pair and expiry. Get UP / DOWN / WAIT from the chart. Signal only.", Hx.amber) {
                 vm.open(Screen.Quotex)
             }
+            Spacer(Modifier.height(14.dp))
+            MarketCard("PRACTICE TERMINAL", "IQ Option style screen: live chart, BUY / SELL, expiry, countdown. Fake money.", Hx.neon) {
+                vm.open(Screen.Terminal)
+            }
             vm.message?.let {
                 Spacer(Modifier.height(14.dp))
                 T("! $it", Hx.amber, 13.sp, modifier = Modifier.clickable { vm.clearMessage() })

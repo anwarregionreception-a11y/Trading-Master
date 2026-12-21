@@ -37,6 +37,11 @@ object Forex {
         listOf(QxAsset("Gold", "GC=F", "Commodity"), QxAsset("Silver", "SI=F", "Commodity"), QxAsset("Crude Oil", "CL=F", "Commodity"), QxAsset("Brent Oil", "BZ=F", "Commodity"),
             QxAsset("US 500", "^GSPC", "Index"), QxAsset("US 100", "^NDX", "Index"), QxAsset("US 30", "^DJI", "Index"), QxAsset("Germany 40", "^GDAXI", "Index"))
 
+    /** Key stored in a trade: the 6-letter code for forex pairs, the label for everything else. */
+    fun keyFor(a: QxAsset): String = if (a.yahoo.endsWith("=X")) a.label.replace("/", "") else a.label
+    fun yahooFor(key: String): String = pairs.firstOrNull { it.code == key }?.yahoo ?: quotexAssets.firstOrNull { it.label == key }?.yahoo ?: key
+    fun pretty(key: String): String = pairs.firstOrNull { it.code == key }?.label ?: key
+
     private val hosts = listOf("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
 
     private fun get(path: String): String {
@@ -59,7 +64,7 @@ object Forex {
     suspend fun series(p: FxPair, interval: String): Series = seriesFor(p.yahoo, interval)
 
     /** Same for any Yahoo symbol (gold, oil, crypto...). */
-    suspend fun seriesFor(yahoo: String, interval: String): Series = withContext(Dispatchers.IO) {
+    suspend fun seriesFor(yahoo: String, interval: String, dropForming: Boolean = true): Series = withContext(Dispatchers.IO) {
         val range = when (interval) { "1m" -> "5d"; "5m" -> "1mo"; "15m" -> "1mo"; else -> "3mo" }
         val root = JSONObject(get("/v8/finance/chart/${java.net.URLEncoder.encode(yahoo, "UTF-8")}?interval=$interval&range=$range"))
         val r = root.getJSONObject("chart").getJSONArray("result").getJSONObject(0)
@@ -73,6 +78,6 @@ object Forex {
             out.add(Candle(ts.getLong(i) * 1000L, if (o.isNull(i)) cl else o.getDouble(i), if (h.isNull(i)) cl else h.getDouble(i), if (l.isNull(i)) cl else l.getDouble(i), cl, 0.0))
         }
         val price = r.getJSONObject("meta").optDouble("regularMarketPrice", out.lastOrNull()?.close ?: Double.NaN)
-        Series(out.dropLast(1).takeLast(600), price)
+        Series((if (dropForming) out.dropLast(1) else out).takeLast(600), price)
     }
 }

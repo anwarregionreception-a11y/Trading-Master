@@ -83,6 +83,50 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         return null
     }
 
+    // ---- practice terminal (IQ Option style screen) ----
+    var tAsset by mutableStateOf(Forex.quotexAssets.first()); private set
+    var tTf by mutableStateOf("1m"); private set
+    var tCandles by mutableStateOf<List<Candle>>(emptyList()); private set
+    var tPrice by mutableStateOf(Double.NaN); private set
+    var tUpdated by mutableStateOf(0L); private set
+    var tError by mutableStateOf<String?>(null); private set
+    private var tBusy = false
+
+    fun chooseTAsset(a: com.trademaster.app.data.QxAsset) { tAsset = a; tCandles = emptyList(); tPrice = Double.NaN; pollTerminal() }
+    fun chooseTTf(tf: String) { tTf = tf; tCandles = emptyList(); pollTerminal() }
+
+    /** Reloads the chart including the forming candle, then settles trades of this asset whose time is up at the latest price. */
+    fun pollTerminal() {
+        if (tBusy) return
+        tBusy = true
+        val a = tAsset; val tf = tTf
+        scope.launch {
+            try {
+                val s = Forex.seriesFor(a.yahoo, tf, dropForming = false)
+                if (a == tAsset && tf == tTf) {
+                    tCandles = s.candles.takeLast(150); tPrice = s.price; tUpdated = System.currentTimeMillis(); tError = null
+                    val key = Forex.keyFor(a)
+                    for (t in account.trades.filter { it.status == TStatus.OPEN && it.pair == key && System.currentTimeMillis() >= it.expiryTime }) {
+                        account = Timed.settle(account, t.id, s.price)
+                        TimedStore.save(ctx, uid(), account)
+                    }
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { tError = "Could not load the chart. Check internet." }
+            tBusy = false
+        }
+    }
+
+    /** Opens a practice trade on the terminal asset at the latest price. */
+    fun terminalTrade(up: Boolean, stake: Double, expiryMin: Int): String? {
+        if (tPrice.isNaN()) return "Price is not loaded yet."
+        if (System.currentTimeMillis() - tUpdated > 30_000L) return "The price is older than 30 seconds. Wait for the next update."
+        val now = System.currentTimeMillis()
+        val t = TimedTrade(now, Forex.keyFor(tAsset), up, stake, payout, tPrice, now, expiryMin)
+        val a = Timed.open(account, t) ?: return "Stake must be above 0 and not more than your balance."
+        account = a; TimedStore.save(ctx, uid(), a)
+        return null
+    }
+
     /** Settles trades whose expiry has passed, using the closing price of the 1m candle that ends at expiry. */
     fun tick() {
         val now = System.currentTimeMillis()
@@ -91,7 +135,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         scope.launch {
             for (t in due) {
                 try {
-                    val s = Forex.series(fx(t.pair), "1m")
+                    val s = Forex.seriesFor(Forex.yahooFor(t.pair), "1m")
                     val want = t.expiryTime - 60_000L
                     val c = s.candles.firstOrNull { it.time == want } ?: s.candles.filter { it.time <= want }.lastOrNull()
                     if (c == null) continue

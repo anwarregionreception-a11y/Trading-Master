@@ -102,6 +102,8 @@ fun QuotexScreen(vm: MainVM) {
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                HxButton("TRY THIS IN PRACTICE TERMINAL", Hx.cyan) { vm.forex.chooseTAsset(q.asset); vm.open(Screen.Terminal) }
                 group("INDICATORS", r.indicators)
                 group("PATTERNS (candle, chart, price action)", r.patterns)
                 group("STRATEGIES (70 vote)", r.strategies)
