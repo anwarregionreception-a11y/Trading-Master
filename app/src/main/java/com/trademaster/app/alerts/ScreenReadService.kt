@@ -91,7 +91,7 @@ class ScreenReadService : Service() {
         teardown()
         try {
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val p = mpm.getMediaProjection(code, data)
+            val p = mpm.getMediaProjection(code, data) ?: throw IllegalStateException("no projection")
             p.registerCallback(object : MediaProjection.Callback() { override fun onStop() { handler.post { stopSelf() } } }, handler)
             projection = p
             wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
