@@ -46,6 +46,14 @@
                 android:value="Shows a small floating window that the user opened, to read a chart and show a signal over other apps" />
         </service>
         <service
+            android:name=".alerts.QuickSignalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a floating window with forex signals that the user opened" />
+        </service>
+        <service
             android:name=".alerts.ScreenReadService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />

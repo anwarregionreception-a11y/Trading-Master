@@ -85,6 +85,16 @@ fun QuotexScreen(vm: MainVM) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    HxButton("QUICK SIGNAL (floating, scans all forex pairs)", Hx.neon) {
+                        if (!android.provider.Settings.canDrawOverlays(ctx)) {
+                            vm.say("Allow 'Display over other apps' for Trading Master, then come back and tap again.")
+                            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } else {
+                            com.trademaster.app.alerts.QuickSignalService.start(ctx)
+                            vm.say("Quick Signal started. Open your trading app: the small window scans by itself.")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     HxButton("SCREEN READER (reads the chart on screen)", Hx.cyan) { vm.onScreenRead?.invoke() }
                     T("Experimental. Reads candles from a screenshot of the app you open, e.g. IQ Option.", Hx.dim, 9.sp, modifier = Modifier.padding(top = 2.dp))
                     q.error?.let { T("! $it", Hx.amber, 11.sp, modifier = Modifier.padding(top = 4.dp)) }

@@ -11,6 +11,8 @@ class QxResult(
     val checks: Int, val checksTotal: Int, val headline: String,
     /** BUY range, SELL range and the entry range of the signal, as plain text lines. */
     val ranges: List<String> = emptyList(),
+    /** Mixed evidence score from -1 (strong down) to +1 (strong up). Used to rank pairs against each other. */
+    val score: Double = 0.0,
 )
 
 /**
@@ -118,6 +120,6 @@ object QxSignal {
             ranges.add(0, "ENTER DOWN while price is between ${fp(px - 0.25 * atr)} and ${fp(px + 0.5 * atr)}. Below ${fp(px - 0.25 * atr)} you would be chasing: skip it.")
             ranges.add(1, "DOWN wins only if price at expiry is below your entry price.")
         }
-        return QxResult(verdict, c.last().close, expiryMin, main, ind, pat, str, ctx, warn, checks, 4, head, ranges)
+        return QxResult(verdict, c.last().close, expiryMin, main, ind, pat, str, ctx, warn, checks, 4, head, ranges, total)
     }
 }

@@ -55,3 +55,24 @@ class ScreenReadTest {
         assertTrue(ScreenCandles.extract(IntArray(600 * 400) { bg }, 600, 400, intArrayOf(0, 0, 600, 400)).isEmpty())
     }
 }
+
+class QuickScanTest {
+    private fun cs(from: Double, to: Double, n: Int = 40) = List(n) { i -> val p = from + (to - from) * i / (n - 1); Candle(i * 60_000L, p, p, p, p, 0.0) }
+    private fun res(v: QxVerdict, score: Double) = QxResult(v, 1.0, 1, "1m", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), 0, 4, "x", emptyList(), score)
+
+    @org.junit.Test fun strengthMakesBaseStrongWhenPairRises() {
+        val st = QuickScan.strength(mapOf("EURUSD" to cs(1.0, 1.01), "EURJPY" to cs(150.0, 151.5)))
+        org.junit.Assert.assertTrue(st.getValue("EUR") > 0 && st.getValue("USD") < 0 && st.getValue("JPY") < 0)
+    }
+
+    @org.junit.Test fun waitAndWeakSignalsAreDropped() {
+        val r = QuickScan.rank(mapOf("EURUSD" to res(QxVerdict.WAIT, 0.0), "GBPUSD" to res(QxVerdict.UP, 0.27), "AUDUSD" to res(QxVerdict.UP, 0.1)), emptyMap(), emptyMap(), 0L)
+        org.junit.Assert.assertEquals(listOf("GBPUSD"), r.map { it.code })
+    }
+
+    @org.junit.Test fun strongerSignalComesFirstAndDirectionIsKept() {
+        val r = QuickScan.rank(mapOf("EURUSD" to res(QxVerdict.DOWN, -0.6), "GBPUSD" to res(QxVerdict.UP, 0.4)), emptyMap(), emptyMap(), 0L)
+        org.junit.Assert.assertEquals("EURUSD", r.first().code)
+        org.junit.Assert.assertTrue(!r.first().up && r.last().up)
+    }
+}
