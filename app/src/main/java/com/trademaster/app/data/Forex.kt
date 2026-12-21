@@ -8,6 +8,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+class QxAsset(val label: String, val yahoo: String, val group: String)
+
 class FxPair(val code: String, val group: String) {
     val label get() = code.substring(0, 3) + "/" + code.substring(3)
     val yahoo get() = "$code=X"
@@ -28,6 +30,13 @@ object Forex {
             ).map { FxPair(it, "Minor") } +
             listOf("USDZAR", "USDTRY", "USDMXN", "USDSGD", "USDHKD", "USDNOK", "USDSEK", "USDPLN", "USDTHB", "USDINR").map { FxPair(it, "Exotic") }
 
+    /** Assets typical of binary-option brokers such as Quotex: forex, crypto, metals and oil. Real-market prices only. */
+    val quotexAssets: List<QxAsset> = pairs.filter { it.group != "Exotic" }.map { QxAsset(it.label, it.yahoo, it.group) } +
+        listOf("BTC" to "Bitcoin", "ETH" to "Ethereum", "LTC" to "Litecoin", "XRP" to "XRP", "DOGE" to "Dogecoin", "SOL" to "Solana", "BNB" to "BNB", "ADA" to "Cardano")
+            .map { QxAsset("${it.first}/USD", "${it.first}-USD", "Crypto") } +
+        listOf(QxAsset("Gold", "GC=F", "Commodity"), QxAsset("Silver", "SI=F", "Commodity"), QxAsset("Crude Oil", "CL=F", "Commodity"), QxAsset("Brent Oil", "BZ=F", "Commodity"),
+            QxAsset("US 500", "^GSPC", "Index"), QxAsset("US 100", "^NDX", "Index"), QxAsset("US 30", "^DJI", "Index"), QxAsset("Germany 40", "^GDAXI", "Index"))
+
     private val hosts = listOf("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
 
     private fun get(path: String): String {
@@ -47,9 +56,12 @@ object Forex {
     class Series(val candles: List<Candle>, val price: Double)
 
     /** Closed candles (the forming one is removed) and the latest quote. [interval] is 1m, 5m, 15m or 1h. */
-    suspend fun series(p: FxPair, interval: String): Series = withContext(Dispatchers.IO) {
+    suspend fun series(p: FxPair, interval: String): Series = seriesFor(p.yahoo, interval)
+
+    /** Same for any Yahoo symbol (gold, oil, crypto...). */
+    suspend fun seriesFor(yahoo: String, interval: String): Series = withContext(Dispatchers.IO) {
         val range = when (interval) { "1m" -> "5d"; "5m" -> "1mo"; "15m" -> "1mo"; else -> "3mo" }
-        val root = JSONObject(get("/v8/finance/chart/${p.yahoo}?interval=$interval&range=$range"))
+        val root = JSONObject(get("/v8/finance/chart/${java.net.URLEncoder.encode(yahoo, "UTF-8")}?interval=$interval&range=$range"))
         val r = root.getJSONObject("chart").getJSONArray("result").getJSONObject(0)
         val ts = r.optJSONArray("timestamp") ?: throw IOException("No data")
         val q = r.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0)

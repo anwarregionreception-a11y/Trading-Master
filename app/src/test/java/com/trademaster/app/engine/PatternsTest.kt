@@ -98,3 +98,28 @@ class PatternsTest {
         assertEquals(null, PriceAction.analyze(doubleTop.take(60)))
     }
 }
+
+class QxSignalTest {
+    private val t0 = 1_700_000_000_000L
+    private fun series(n: Int, f: (Int) -> Double): List<Candle> {
+        var prev = f(0)
+        return List(n) { i -> val c = f(i); val k = Candle(t0 + i * 60_000L, prev, c + 0.05, c - 0.05, c, 0.0); prev = c; k }
+    }
+
+    @org.junit.Test fun oldDataGivesWaitNotASignal() {
+        val c = series(300) { 100.0 + it * 0.1 }
+        val r = QxSignal.read("1m", c, emptyList(), "5m", 5, t0 + 300 * 60_000L + 3_600_000L)
+        org.junit.Assert.assertEquals(QxVerdict.WAIT, r.verdict)
+    }
+
+    @org.junit.Test fun tooFewCandlesGivesWait() {
+        val c = series(100) { 100.0 + it * 0.1 }
+        org.junit.Assert.assertEquals(QxVerdict.WAIT, QxSignal.read("1m", c, emptyList(), "5m", 5, t0 + 100 * 60_000L).verdict)
+    }
+
+    @org.junit.Test fun strongSteadyRiseIsNeverDown() {
+        val c = series(320) { 100.0 + it * 0.1 }
+        val r = QxSignal.read("1m", c, c, "5m", 5, t0 + 320 * 60_000L)
+        org.junit.Assert.assertTrue(r.verdict != QxVerdict.DOWN)
+    }
+}
