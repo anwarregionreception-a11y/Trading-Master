@@ -11,6 +11,7 @@ import com.trademaster.app.data.BotRecord
 import com.trademaster.app.data.BotStore
 import com.trademaster.app.engine.Aggregate
 import com.trademaster.app.engine.BotInput
+import com.trademaster.app.engine.Evidence
 import com.trademaster.app.engine.BotSignal
 import com.trademaster.app.engine.Brain
 import com.trademaster.app.engine.Candle
@@ -40,7 +41,18 @@ class RankRow(val symbol: String, val verdict: Verdict, val combined: Double, va
 class LogLine(val ms: Long, val text: String)
 
 /** The AI bot's brain on the phone. Every state shown on screen is set by a real step of the work. */
-class BotController(private val ctx: Context, private val scope: CoroutineScope, private val uid: () -> String) {
+class BotController(
+    private val ctx: Context, private val scope: CoroutineScope, private val uid: () -> String,
+    /** Top strategies of the Strategy Records leaderboard (id, name), and a call that builds the leaderboard if it does not exist. */
+    private val top: () -> List<Pair<Int, String>> = { emptyList() },
+    private val leaderboardReady: () -> Boolean = { true },
+    private val buildLeaderboard: () -> Unit = {},
+) {
+    var evidence by mutableStateOf<Map<String, List<String>>>(emptyMap()); private set
+    /** How many liquid coins the auto scan reads quickly before it fully analyses the best 4. */
+    var scanCoins by mutableIntStateOf(12); private set
+    fun chooseScanCoins(n: Int) { scanCoins = n; BotStore.saveInt(ctx, "scan_coins", n) }
+
     var state by mutableStateOf(BotState.IDLE); private set
     var detail by mutableStateOf("Ready. Choose a coin or start the scan."); private set
     var log by mutableStateOf<List<LogLine>>(emptyList()); private set
@@ -72,6 +84,7 @@ class BotController(private val ctx: Context, private val scope: CoroutineScope,
         history = BotStore.history(ctx, uid())
         symbol = BotStore.list(ctx, "symbol").firstOrNull() ?: "BTCUSDT"
         horizon = BotStore.int(ctx, "horizon", 5)
+        scanCoins = BotStore.int(ctx, "scan_coins", 12)
         tfAuto = BotStore.bool(ctx, "tf_auto", true)
         manualTfs = BotStore.list(ctx, "tfs").ifEmpty { listOf("1m", "5m", "15m") }
         derivatives = BotStore.bool(ctx, "deriv", false)
@@ -122,6 +135,12 @@ class BotController(private val ctx: Context, private val scope: CoroutineScope,
         val book = try { Binance.bookTickers()[sym] } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         val spread = book?.let { (it.second - it.first) / ((it.first + it.second) / 2) }
         val input = BotInput(sym, derivatives, horizon, tfs, candles, price, spread, System.currentTimeMillis(), disabled)
+        if (!leaderboardReady()) buildLeaderboard()
+        val tops = top()
+        val ready = leaderboardReady()
+        val mainTf = tfs[tfs.size / 2]
+        val ev = withContext(Dispatchers.Default) { Evidence.lines(mainTf, candles[mainTf].orEmpty(), tops, !ready, System.currentTimeMillis()) }
+        evidence = evidence + (sym to ev)
         return withContext(Dispatchers.Default) {
             Brain.decide(input) { st -> val b = BotState.valueOf(st); state = b; detail = b.label.lowercase().replaceFirstChar { it.uppercase() }; log = (log + LogLine(System.currentTimeMillis() - t0, b.label)).takeLast(40) }
         }
@@ -194,7 +213,7 @@ class BotController(private val ctx: Context, private val scope: CoroutineScope,
         step(BotState.SCANNING_COINS, "Reading volume and spread of every USDT coin")
         val books = Binance.bookTickers()
         val coins = Binance.coins().filter { it.quoteVolume >= 10_000_000 && it.base !in stable }
-        val liquid = coins.filter { c -> books[c.symbol]?.let { (it.second - it.first) / it.first <= 0.001 } == true }.take(12)
+        val liquid = coins.filter { c -> books[c.symbol]?.let { (it.second - it.first) / it.first <= 0.001 } == true }.take(scanCoins)
         // quick look at the 5m chart of each: data must be clean and the regime must be readable. Price speed is NOT used to pick coins.
         val scored = ArrayList<Pair<String, Double>>()
         for ((i, c) in liquid.withIndex()) {

@@ -125,6 +125,11 @@ fun BotScreen(vm: MainVM) {
                     Spacer(Modifier.height(8.dp))
                     if (bot.auto) {
                         T("Auto scan reads volume and spread of every USDT coin, drops illiquid ones, and fully analyses the 4 best readable markets. Speed of price is not used to pick a coin. Your manual coin is never changed.", Hx.dim, 10.sp)
+                        T("COINS TO CHECK QUICKLY", Hx.dim, 10.sp, modifier = Modifier.padding(top = 6.dp))
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (n in listOf(12, 30, 60, 100)) C3("$n", bot.scanCoins == n, Hx.cyan, Modifier.weight(1f)) { bot.chooseScanCoins(n) }
+                        }
+                        T("Only coins with 10M+ USDT volume and a spread of 0.1% or less count. A bigger number can find fewer coins than chosen.", Hx.dim, 9.sp)
                     } else {
                         OutlinedTextField(
                             value = query, onValueChange = { query = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12) }, singleLine = true,
@@ -184,6 +189,20 @@ fun BotScreen(vm: MainVM) {
 
             // ---- result ----
             if (sg != null) { Spacer(Modifier.height(12.dp)); SignalCard(sg, now, fmt) }
+            val ev = sg?.let { bot.evidence[it.symbol] }
+            if (ev != null) {
+                Spacer(Modifier.height(10.dp))
+                Panel(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        T("EVIDENCE ON THE CHART (${sg.symbol.removeSuffix("USDT")}, shown for BUY, SELL and WAIT)", Hx.cyan, 11.sp, bold = true)
+                        for (l in ev) {
+                            if (l == l.uppercase() || l.startsWith("CANDLE") || l.startsWith("CHART") || l.startsWith("TOP STRATEGIES")) T(l, Hx.amber, 10.sp, bold = true, modifier = Modifier.padding(top = 4.dp))
+                            else T(l, Hx.text, 11.sp)
+                        }
+                        T("This is information only. It does not change the BUY / SELL / WAIT decision above.", Hx.dim, 9.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
 
             if (bot.ranking.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))

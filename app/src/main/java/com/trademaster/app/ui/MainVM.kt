@@ -389,7 +389,17 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- AI bot ----
-    val bot = BotController(app, viewModelScope) { user?.uid ?: "none" }
+    val bot = BotController(
+        app, viewModelScope, { user?.uid ?: "none" },
+        top = {
+            records.rows.filter { it.finished >= com.trademaster.app.engine.Records.MIN_FINISHED && (it.avgR ?: -1.0) > 0.0 }
+                .sortedByDescending { it.tpRate ?: 0.0 }.take(5).map { it.id to it.name }
+        },
+        leaderboardReady = { records.rows.isNotEmpty() },
+        buildLeaderboard = {
+            if (!records.running) records.run(coins.filter { it.quoteVolume >= 5_000_000 }.map { it.symbol }.ifEmpty { listOf("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT") }, if (Binance.futures) "Futures" else "Spot")
+        },
+    )
     val backtest = BacktestController(viewModelScope)
     val records = RecordsController(viewModelScope)
 
