@@ -9,6 +9,8 @@ class QxResult(
     /** Plain-language lines. Each group is one kind of evidence. */
     val indicators: List<String>, val patterns: List<String>, val strategies: List<String>, val context: List<String>, val warnings: List<String>,
     val checks: Int, val checksTotal: Int, val headline: String,
+    /** BUY range, SELL range and the entry range of the signal, as plain text lines. */
+    val ranges: List<String> = emptyList(),
 )
 
 /**
@@ -80,6 +82,19 @@ object QxSignal {
         if (a.highVolatility) warn.add("Volatility is unusually high. Very short moves are hard to read.")
         if (expiryMin <= 2) warn.add("Expiry of $expiryMin minute(s) is mostly noise. Treat it as the weakest kind of signal.")
 
+        // buy range / sell range: nearest zone or level below / above price, and where entering is not chasing
+        val px = c.last().close
+        val atr = if (a.atr.isNaN() || a.atr <= 0) (a.resistance - a.support).coerceAtLeast(px * 0.0005) / 10 else a.atr
+        val fp = com.trademaster.app.data::fmtPrice
+        val below = pa?.zones?.filter { it.high <= px && it.bullish }?.maxByOrNull { it.high }
+        val above = pa?.zones?.filter { it.low >= px && !it.bullish }?.minByOrNull { it.low }
+        val buyR = if (below != null) "${fp(below.low)} to ${fp(below.high)} (${below.kind.lowercase()}, hypothesis)" else "${fp(a.support - 0.25 * atr)} to ${fp(a.support + 0.25 * atr)} (near support ${fp(a.support)})"
+        val sellR = if (above != null) "${fp(above.low)} to ${fp(above.high)} (${above.kind.lowercase()}, hypothesis)" else "${fp(a.resistance - 0.25 * atr)} to ${fp(a.resistance + 0.25 * atr)} (near resistance ${fp(a.resistance)})"
+        val ranges = ArrayList<String>()
+        ranges.add("BUY range (price where buyers showed up before): $buyR")
+        ranges.add("SELL range (price where sellers showed up before): $sellR")
+        ranges.add("These ranges are past reaction areas, not a promise that price will turn there.")
+
         val total = 0.4 * indScore + 0.35 * strScore + 0.25 * patScore
         val dirs = listOf(indScore, strScore, patScore).map { if (it > 0.15) 1 else if (it < -0.15) -1 else 0 }
         val dir = if (total >= 0.25) 1 else if (total <= -0.25) -1 else 0
@@ -96,6 +111,13 @@ object QxSignal {
             QxVerdict.DOWN -> "DOWN (PUT) for $expiryMin min"
             else -> "WAIT: evidence is mixed or too weak"
         }
-        return QxResult(verdict, c.last().close, expiryMin, main, ind, pat, str, ctx, warn, checks, 4, head)
+        if (verdict == QxVerdict.UP) {
+            ranges.add(0, "ENTER UP while price is between ${fp(px - 0.5 * atr)} and ${fp(px + 0.25 * atr)}. Above ${fp(px + 0.25 * atr)} you would be chasing: skip it.")
+            ranges.add(1, "UP wins only if price at expiry is above your entry price.")
+        } else if (verdict == QxVerdict.DOWN) {
+            ranges.add(0, "ENTER DOWN while price is between ${fp(px - 0.25 * atr)} and ${fp(px + 0.5 * atr)}. Below ${fp(px - 0.25 * atr)} you would be chasing: skip it.")
+            ranges.add(1, "DOWN wins only if price at expiry is below your entry price.")
+        }
+        return QxResult(verdict, c.last().close, expiryMin, main, ind, pat, str, ctx, warn, checks, 4, head, ranges)
     }
 }

@@ -73,6 +73,17 @@ fun QuotexScreen(vm: MainVM) {
                     }
                     Spacer(Modifier.height(10.dp))
                     HxButton(if (q.busy) "READING CHART..." else "GET SIGNAL: ${q.asset.label}", if (q.busy) Hx.dim else Hx.neon, enabled = !q.busy) { q.getSignal() }
+                    Spacer(Modifier.height(8.dp))
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    HxButton("FLOATING ANALYSER (over other apps)", Hx.amber) {
+                        if (!android.provider.Settings.canDrawOverlays(ctx)) {
+                            vm.say("Allow 'Display over other apps' for Trading Master, then come back and tap again.")
+                            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } else {
+                            com.trademaster.app.alerts.OverlayService.start(ctx, q.asset.label, q.asset.yahoo)
+                            vm.say("Floating window started. Open IQ Option and tap ANALYSE in the small window.")
+                        }
+                    }
                     q.error?.let { T("! $it", Hx.amber, 11.sp, modifier = Modifier.padding(top = 4.dp)) }
                 }
             }
@@ -104,6 +115,7 @@ fun QuotexScreen(vm: MainVM) {
                 }
                 Spacer(Modifier.height(8.dp))
                 HxButton("TRY THIS IN PRACTICE TERMINAL", Hx.cyan) { vm.forex.chooseTAsset(q.asset); vm.open(Screen.Terminal) }
+                group("BUY / SELL RANGES", r.ranges)
                 group("INDICATORS", r.indicators)
                 group("PATTERNS (candle, chart, price action)", r.patterns)
                 group("STRATEGIES (70 vote)", r.strategies)
