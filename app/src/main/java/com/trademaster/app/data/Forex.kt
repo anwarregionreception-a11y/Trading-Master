@@ -58,7 +58,7 @@ object Forex {
         throw last ?: IOException("No answer")
     }
 
-    class Series(val candles: List<Candle>, val price: Double)
+    class Series(val candles: List<Candle>, val price: Double, val priceTime: Long = 0L)
 
     /** Closed candles (the forming one is removed) and the latest quote. [interval] is 1m, 5m, 15m or 1h. */
     suspend fun series(p: FxPair, interval: String): Series = seriesFor(p.yahoo, interval)
@@ -78,6 +78,6 @@ object Forex {
             out.add(Candle(ts.getLong(i) * 1000L, if (o.isNull(i)) cl else o.getDouble(i), if (h.isNull(i)) cl else h.getDouble(i), if (l.isNull(i)) cl else l.getDouble(i), cl, 0.0))
         }
         val price = r.getJSONObject("meta").optDouble("regularMarketPrice", out.lastOrNull()?.close ?: Double.NaN)
-        Series((if (dropForming) out.dropLast(1) else out).takeLast(600), price)
+        Series((if (dropForming) out.dropLast(1) else out).takeLast(600), price, r.getJSONObject("meta").optLong("regularMarketTime", 0L) * 1000L)
     }
 }

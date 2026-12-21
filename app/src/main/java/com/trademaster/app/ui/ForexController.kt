@@ -90,6 +90,13 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
     var tPrice by mutableStateOf(Double.NaN); private set
     var tUpdated by mutableStateOf(0L); private set
     var tError by mutableStateOf<String?>(null); private set
+    var tPriceTime by mutableStateOf(0L); private set
+    /** Chart look and tools, kept here so they survive turning the phone. */
+    var cType by mutableIntStateOf(0)
+    var cHeikin by mutableStateOf(false)
+    var cInd by mutableStateOf(setOf<String>())
+    var cStrategy by mutableStateOf<Int?>(null)
+    fun toggleInd(n: String) { cInd = if (n in cInd) cInd - n else cInd + n }
     private var tBusy = false
 
     fun chooseTAsset(a: com.trademaster.app.data.QxAsset) { tAsset = a; tCandles = emptyList(); tPrice = Double.NaN; pollTerminal() }
@@ -104,7 +111,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
             try {
                 val s = Forex.seriesFor(a.yahoo, tf, dropForming = false)
                 if (a == tAsset && tf == tTf) {
-                    tCandles = s.candles.takeLast(150); tPrice = s.price; tUpdated = System.currentTimeMillis(); tError = null
+                    tCandles = s.candles.takeLast(420); tPrice = s.price; tPriceTime = s.priceTime; tUpdated = System.currentTimeMillis(); tError = null
                     val key = Forex.keyFor(a)
                     for (t in account.trades.filter { it.status == TStatus.OPEN && it.pair == key && System.currentTimeMillis() >= it.expiryTime }) {
                         account = Timed.settle(account, t.id, s.price)
@@ -121,11 +128,14 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         if (tPrice.isNaN()) return "Price is not loaded yet."
         if (System.currentTimeMillis() - tUpdated > 30_000L) return "The price is older than 30 seconds. Wait for the next update."
         val now = System.currentTimeMillis()
-        val t = TimedTrade(now, Forex.keyFor(tAsset), up, stake, payout, tPrice, now, expiryMin)
+        val t = TimedTrade(now, Forex.keyFor(tAsset), up, stake, payout, tPrice, now, expiryMin, expiryAt = expiryAt(now, expiryMin))
         val a = Timed.open(account, t) ?: return "Stake must be above 0 and not more than your balance."
         account = a; TimedStore.save(ctx, uid(), a)
         return null
     }
+
+    /** Like IQ Option: the trade ends on a whole clock minute, at least [m] minutes from now. */
+    fun expiryAt(now: Long, m: Int): Long = ((now + m * 60_000L + 59_999L) / 60_000L) * 60_000L
 
     /** Settles trades whose expiry has passed, using the closing price of the 1m candle that ends at expiry. */
     fun tick() {
