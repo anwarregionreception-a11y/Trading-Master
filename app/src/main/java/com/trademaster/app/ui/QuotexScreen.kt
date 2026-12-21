@@ -84,6 +84,9 @@ fun QuotexScreen(vm: MainVM) {
                             vm.say("Floating window started. Open IQ Option and tap ANALYSE in the small window.")
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    HxButton("SCREEN READER (reads the chart on screen)", Hx.cyan) { vm.onScreenRead?.invoke() }
+                    T("Experimental. Reads candles from a screenshot of the app you open, e.g. IQ Option.", Hx.dim, 9.sp, modifier = Modifier.padding(top = 2.dp))
                     q.error?.let { T("! $it", Hx.amber, 11.sp, modifier = Modifier.padding(top = 4.dp)) }
                 }
             }

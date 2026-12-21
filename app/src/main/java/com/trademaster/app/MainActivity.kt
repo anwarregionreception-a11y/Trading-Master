@@ -55,6 +55,20 @@ class MainActivity : ComponentActivity() {
         Notifier.init(this)
         val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
         if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val proj = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            val d = r.data
+            if (r.resultCode == RESULT_OK && d != null) com.trademaster.app.alerts.ScreenReadService.start(this, r.resultCode, d)
+            else vm.say("Screen capture was not allowed, so the screen reader did not start.")
+        }
+        vm.onScreenRead = {
+            if (!android.provider.Settings.canDrawOverlays(this)) {
+                vm.say("Allow 'Display over other apps' for Trading Master, then tap the button again.")
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+            } else {
+                val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                proj.launch(mpm.createScreenCaptureIntent())
+            }
+        }
         handleIntent(intent)
         setContent { HxTheme { Root(vm) } }
     }

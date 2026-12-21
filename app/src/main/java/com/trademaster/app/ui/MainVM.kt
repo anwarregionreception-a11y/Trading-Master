@@ -146,6 +146,9 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         private set
     private var returnTo: Screen? = null
 
+    /** Set by the activity: asks Android for screen-capture permission and starts the screen reader. */
+    var onScreenRead: (() -> Unit)? = null
+
     /** Which Binance market feeds every screen: spot or USDT perpetual futures. */
     var futuresData by mutableStateOf(false)
         private set
