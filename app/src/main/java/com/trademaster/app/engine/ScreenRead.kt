@@ -9,6 +9,9 @@ class ScreenReading(val verdict: QxVerdict, val candles: Int, val lines: List<St
  * are in made-up units (pixels). That is enough for shape-based ideas (trend, momentum, candle patterns) and nothing more.
  */
 object ScreenCandles {
+    /** Numbers from the last extract call, shown on screen so a failed reading can be understood. */
+    @Volatile var debug: String = ""
+
     private fun isGreen(p: Int): Boolean { val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; return g > 110 && g > r + 40 && g > b + 30 }
     private fun isRed(p: Int): Boolean { val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; return r > 150 && r > g + 60 && r > b + 40 }
 
@@ -52,11 +55,15 @@ object ScreenCandles {
             }
             i = j + 1
         }
+        var gpx = 0; var rpx = 0
+        for (k in g0.indices) { gpx += gc[k]; rpx += rc[k] }
+        debug = "area ${r - l}x${b - t}px, green px $gpx, red px $rpx, shapes ${runs.size}"
         if (runs.size < 5) return emptyList()
         val medW = runs.map { it.width }.sorted()[runs.size / 2]
         val chartH = b - t
         val kept = runs.filter { it.width <= maxOf(3, (medW * 2.2).toInt()) && (it.maxY - it.minY) < chartH * 0.92 }
         fun p(y: Int) = 1000.0 + (b - y) * 0.02
+        debug += ", kept ${kept.size}"
         return kept.mapIndexed { n, c ->
             val top = p(c.bodyTop); val bot = p(c.bodyBottom)
             Candle(n * 60_000L, if (c.green) bot else top, p(c.minY), p(c.maxY), if (c.green) top else bot, 0.0)

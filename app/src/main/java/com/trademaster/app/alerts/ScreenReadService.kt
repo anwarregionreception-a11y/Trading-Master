@@ -71,6 +71,7 @@ class ScreenReadService : Service() {
     private var reader: ImageReader? = null
     private var sw = 0; private var sh = 0
     private var job: Job? = null
+    private var lastSize = 0
     private lateinit var status: TextView
     private lateinit var results: LinearLayout
     private lateinit var readBtn: TextView
@@ -116,11 +117,27 @@ class ScreenReadService : Service() {
         background = GradientDrawable().apply { setColor(Color.argb(60, Color.red(color), Color.green(color), Color.blue(color))); cornerRadius = dp(8).toFloat(); setStroke(dp(1), color) }
     }
 
-    private fun hasRegion() = prefs().contains("sr_l")
+    /** The chart area is saved separately for the phone held upright and held sideways. */
+    private fun key(k: String) = (if (sw > sh) "srL_" else "srP_") + k
+    private fun hasRegion() = prefs().contains(key("l"))
     private fun region(): IntArray? {
         val p = prefs()
-        if (!p.contains("sr_l")) return null
-        return intArrayOf((p.getFloat("sr_l", 0f) * sw).toInt(), (p.getFloat("sr_t", 0f) * sh).toInt(), (p.getFloat("sr_r", 1f) * sw).toInt(), (p.getFloat("sr_b", 1f) * sh).toInt())
+        if (!p.contains(key("l"))) return null
+        return intArrayOf((p.getFloat(key("l"), 0f) * sw).toInt(), (p.getFloat(key("t"), 0f) * sh).toInt(), (p.getFloat(key("r"), 1f) * sw).toInt(), (p.getFloat(key("b"), 1f) * sh).toInt())
+    }
+
+    /** The phone may have been turned since the service started: make the capture match the current screen size. */
+    private fun syncSize() {
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION") wm!!.defaultDisplay.getRealMetrics(dm)
+        if (dm.widthPixels == sw && dm.heightPixels == sh) return
+        sw = dm.widthPixels; sh = dm.heightPixels
+        val old = reader
+        val r = ImageReader.newInstance(sw, sh, PixelFormat.RGBA_8888, 2)
+        reader = r
+        display?.resize(sw, sh, dm.densityDpi)
+        display?.surface = r.surface
+        old?.close()
     }
 
     private fun buildPanel() {
@@ -185,6 +202,7 @@ class ScreenReadService : Service() {
 
     private fun pickArea() {
         if (picker != null) return
+        syncSize()
         panel?.visibility = View.GONE
         val rv = RegionView(this)
         val fl = FrameLayout(this)
@@ -193,7 +211,7 @@ class ScreenReadService : Service() {
         val save = btn("SAVE AREA", Color.parseColor("#1FD6A5")).apply {
             setOnClickListener {
                 if (rv.has && Math.abs(rv.x1 - rv.x0) > 80 && Math.abs(rv.y1 - rv.y0) > 80) {
-                    prefs().edit().putFloat("sr_l", minOf(rv.x0, rv.x1) / sw).putFloat("sr_t", minOf(rv.y0, rv.y1) / sh).putFloat("sr_r", maxOf(rv.x0, rv.x1) / sw).putFloat("sr_b", maxOf(rv.y0, rv.y1) / sh).apply()
+                    prefs().edit().putFloat(key("l"), minOf(rv.x0, rv.x1) / sw).putFloat(key("t"), minOf(rv.y0, rv.y1) / sh).putFloat(key("r"), maxOf(rv.x0, rv.x1) / sw).putFloat(key("b"), maxOf(rv.y0, rv.y1) / sh).apply()
                     status.text = "Area saved. Tap READ SCREEN."
                 }
                 closePicker()
@@ -248,14 +266,16 @@ class ScreenReadService : Service() {
 
     private fun readScreen() {
         if (job?.isActive == true) return
+        syncSize()
         val reg = region()
-        if (reg == null) { status.text = "First tap SET AREA and mark the chart."; return }
+        if (reg == null) { status.text = "First tap SET AREA and mark the chart (the phone is " + (if (sw > sh) "sideways" else "upright") + ": each way needs its own area)."; return }
         readBtn.text = "READING..."
         results.removeAllViews()
         panel?.visibility = View.INVISIBLE      // so the panel is not in the screenshot
         job = scope.launch {
             try {
-                delay(700)
+                delay(if (lastSize != sw * 10000 + sh) 1500 else 700)
+                lastSize = sw * 10000 + sh
                 var bmp: Bitmap? = null
                 var tries = 0
                 while (bmp == null && tries < 8) { bmp = grab(); if (bmp == null) { delay(200); tries++ } }
@@ -323,6 +343,7 @@ class ScreenReadService : Service() {
             for (r in market) { val (mw, mc) = word(r.verdict); add("next ${r.expiryMin} min: $mw", 10f, mc, true) }
         }
         for (x in warns) add("! $x", 9f, "#FFC107")
+        add("debug: screen ${sw}x${sh}, ${ScreenCandles.debug}", 8f, "#777777")
         add("Signal only. Not a win chance. Nothing is tapped or traded for you.", 8f, "#888888")
     }
 
