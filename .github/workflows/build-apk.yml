@@ -15,7 +15,7 @@ jobs:
           distribution: 'temurin'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
-      - name: Run engine unit tests
+      - name: Run unit tests
         run: gradle testDebugUnitTest -i
       - name: Build Debug APK
         run: gradle assembleDebug

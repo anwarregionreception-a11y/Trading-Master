@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "TradingMaster"
+rootProject.name = "WifiKnowledge"
 
 include(":app")
