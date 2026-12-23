@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "WifiKnowledge"
 
 include(":app")
+include(":services")

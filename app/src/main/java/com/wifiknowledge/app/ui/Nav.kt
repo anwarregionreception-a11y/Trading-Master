@@ -16,6 +16,9 @@ sealed interface Route {
   data object Inventory : Route
   data object Reports : Route
   data object Settings : Route
+  data object MobileProtection : Route
+  data object AddChildDevice : Route
+  data class ChildDeviceDetail(val deviceId: String) : Route
 }
 
 class NavVM : ViewModel() {

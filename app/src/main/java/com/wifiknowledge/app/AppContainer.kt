@@ -8,6 +8,7 @@ import com.wifiknowledge.app.device_discovery.DiscoveryRepository
 import com.wifiknowledge.app.device_discovery.ScanWorker
 import com.wifiknowledge.app.diagnostics.Diagnostics
 import com.wifiknowledge.app.domain.*
+import com.wifiknowledge.app.mobile_protection.MobileProtectionContainer
 import com.wifiknowledge.app.network.WifiRepository
 import com.wifiknowledge.app.notifications.AlertRepository
 import com.wifiknowledge.app.security.CredentialVault
@@ -28,6 +29,7 @@ class AppContainer(val app: Context) {
   val discovery = DiscoveryRepository(app, settings, wifi, alerts)
   val diagnostics = Diagnostics()
   val security = SecurityRepository(this)
+  val mobileProtection = MobileProtectionContainer(app, alerts)
   val theme = MutableStateFlow(settings.theme)
 
   private val diagStore = DiagStore(app)

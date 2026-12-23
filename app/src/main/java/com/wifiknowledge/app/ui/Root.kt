@@ -32,6 +32,9 @@ fun WkRoot(c: AppContainer, permTick: Int, missingPerms: List<String>, requestPe
       Route.Inventory -> InventoryScreen(c, back)
       Route.Reports -> ReportsScreen(c, back)
       Route.Settings -> SettingsScreen(c, back, requestPerm, missingPerms)
+      Route.MobileProtection -> MobileProtectionScreen(c, back) { nav.go(it) }
+      Route.AddChildDevice -> AddChildDeviceScreen(c, back)
+      is Route.ChildDeviceDetail -> ChildDeviceDetailScreen(c, r.deviceId, back)
     }
   }
 }

@@ -80,6 +80,10 @@ fun DashboardScreen(c: AppContainer, missing: List<String>, requestPerm: (String
     SummaryCard("7 · Security alerts", go = { go(Route.Alerts) }, accent = if (unread > 0) p.amber else p.cyan) {
       Body(if (unread > 0) "$unread unread alert(s)" else "No unread alerts · ${alerts.size} in history")
     }
+    val children by c.mobileProtection.repo.devices.collectAsStateWithLifecycle()
+    SummaryCard("8 · Mobile Protection (parental control)", go = { go(Route.MobileProtection) }, accent = p.green) {
+      Body(if (children.isEmpty()) "No child devices paired yet" else "${children.count { it.online }} online of ${children.size} child device(s)")
+    }
 
     H("More")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
