@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.wifiknowledge.services.HeartbeatService
 import com.wifiknowledge.services.ServicesApp
 import kotlinx.coroutines.delay

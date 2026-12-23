@@ -3,6 +3,7 @@ package com.wifiknowledge.app.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wifiknowledge.app.AppContainer
 import com.wifiknowledge.app.core.Fmt
