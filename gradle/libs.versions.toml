@@ -11,8 +11,10 @@ junit = "4.13.2"
 zxing = "3.5.3"
 camerax = "1.4.1"
 mlkitBarcode = "17.3.0"
+json = "20231013"
 
 [libraries]
+json = { group = "org.json", name = "json", version.ref = "json" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }

@@ -60,6 +60,7 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
   implementation(libs.mlkit.barcode)
+  testImplementation(libs.json)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 }
