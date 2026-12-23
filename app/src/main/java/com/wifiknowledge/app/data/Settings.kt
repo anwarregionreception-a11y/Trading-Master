@@ -13,6 +13,11 @@ class Settings(ctx: Context) {
     get() = p.getBoolean("consent", false)
     set(v) { p.edit().putBoolean("consent", v).apply() }
 
+  /** Separate agreement before per-app Wi-Fi usage data (Traffic Monitor's app-level breakdown) can be viewed. */
+  var trafficConsent: Boolean
+    get() = p.getBoolean("traffic_consent", false)
+    set(v) { p.edit().putBoolean("traffic_consent", v).apply() }
+
   /** 0 = automatic scanning off. Android's minimum for background work is 15 minutes. */
   var scanIntervalMin: Int
     get() = p.getInt("scan_interval", 0)

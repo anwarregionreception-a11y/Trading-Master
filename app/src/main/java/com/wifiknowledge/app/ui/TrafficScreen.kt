@@ -15,6 +15,11 @@ import com.wifiknowledge.app.core.Fmt
 @Composable
 fun TrafficScreen(back: () -> Unit) {
   val vm = viewModel<TrafficVM>()
+  var agreed by remember { mutableStateOf(vm.c.settings.trafficConsent) }
+  if (!agreed) {
+    TrafficAgreementScreen(back) { vm.c.settings.trafficConsent = true; agreed = true }
+    return
+  }
   val samples by vm.samples.collectAsStateWithLifecycle()
   val ctx = LocalContext.current
   var hasAccess by remember { mutableStateOf(vm.c.traffic.hasUsageAccess()) }
@@ -50,6 +55,25 @@ fun TrafficScreen(back: () -> Unit) {
     GlassCard(accent = pal.amber) {
       H("What this does not show", pal.amber)
       Body("Only this phone's own traffic is visible. Wifi Knowledge cannot see how much other devices on your Wi-Fi download, which sites they visit or what they send. It never captures packets or browsing.")
+    }
+  }
+}
+
+@Composable
+fun TrafficAgreementScreen(back: () -> Unit, onAccept: () -> Unit) {
+  var ok by remember { mutableStateOf(false) }
+  ScreenFrame("TRAFFIC MONITOR", back) {
+    GlassCard(accent = pal.amber) {
+      H("Before you open this", pal.amber)
+      Body("This screen shows speed and data usage for THIS phone only, and (after you separately grant Android's \"Usage access\") a breakdown by the apps installed on this phone.")
+      Body("It never sees other devices' traffic, websites or content, and it never captures packets. It is meant for understanding your own phone's data usage, not for monitoring anyone else.")
+    }
+    GlassCard {
+      androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(ok, { ok = it })
+        androidx.compose.material3.Text("I understand this shows only my own phone's data usage.", color = pal.text, modifier = Modifier.weight(1f))
+      }
+      NeonButton("CONTINUE", onAccept, Modifier.fillMaxWidth(), enabled = ok)
     }
   }
 }
