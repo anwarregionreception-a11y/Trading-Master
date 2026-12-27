@@ -105,6 +105,7 @@ private fun Root(vm: MainVM) {
             Screen.Paper -> PaperScreen(vm)
             Screen.Scanner -> ScannerScreen(vm)
             Screen.Bot -> BotScreen(vm)
+            Screen.ModernAiSignal -> BotScreen(vm)
             Screen.Backtest -> BacktestScreen(vm)
             Screen.Patterns -> PatternsScreen(vm)
             Screen.Records -> RecordsScreen(vm)
