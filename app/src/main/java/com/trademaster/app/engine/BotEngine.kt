@@ -248,6 +248,8 @@ object Brain {
         stage("CHECKING_INDICATORS")
         val mainC = i.candles[main]!!
         val regime = RegimeDetector.detect(mainC)
+        // Adaptive profile uses only historical signals whose full outcome window has closed.
+        val adaptive = AdaptiveEngine.evaluate(mainC, i.symbol)
         // 3. strategy families on every chart
         stage("COMPARING_STRATEGIES")
         val readings = i.tfs.map { tf ->
@@ -255,7 +257,8 @@ object Brain {
             val votes = familyVotes(c, i.disabledFamilies)
             var num = 0.0; var den = 0.0
             for (v in votes) {
-                val w = Families.fit(v.family.kind, regime.regime)
+                val regimeWeight = Families.fit(v.family.kind, regime.regime)
+                val w = regimeWeight * adaptive.multiplier(v.family.name)
                 den += w
                 if (v.stance != 0) num += w * v.stance * (max(v.buyN, v.sellN).toDouble() / v.voters)
             }
@@ -267,6 +270,8 @@ object Brain {
         val dir = if (combined > 0) 1 else -1
         val reasons = ArrayList<String>(); val warnings = ArrayList<String>()
         reasons.add("Market regime on $main: ${regime.regime.label} (${(regime.confidence * 100).toInt()}% sure).")
+        reasons.add("Adaptive profile: ${adaptive.instrumentClass}; ${adaptive.evidenceCount} completed historical family outcomes used for bounded strategy weighting.")
+        if (!adaptive.volumeAvailable) warnings.add("No traded volume is available on this feed; volume and money-flow family is excluded from adaptive scoring.")
 
         // 4. the gates. Any failed gate means WAIT.
         if (regime.regime == Regime.UNCERTAIN) return wait(i, listOf("NO TRADE: the market regime is unclear (transition)."), regime, readings, combined, dataTime = dataTime)
