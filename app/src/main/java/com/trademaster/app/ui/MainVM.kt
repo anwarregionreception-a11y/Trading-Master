@@ -598,13 +598,25 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 buffer = ArrayList(data)
                 recompute(force = true)
                 live = LiveKline(symbol, interval, { candle, closed ->
-                    synchronized(this@MainVM) {
+                    // Publish each incoming exchange tick to Compose immediately. Keep the
+                    // heavier strategy calculation throttled independently below.
+                    val snapshot = synchronized(this@MainVM) {
                         val last = buffer.lastOrNull()
-                        if (last != null && last.time == candle.time) buffer[buffer.size - 1] = candle
-                        else if (last == null || candle.time > last.time) { buffer.add(candle); if (buffer.size > 1000) buffer.removeAt(0) }
+                        if (last != null && last.time == candle.time) {
+                            buffer[buffer.size - 1] = candle
+                        } else if (last == null || candle.time > last.time) {
+                            buffer.add(candle)
+                            if (buffer.size > 1000) buffer.removeAt(0)
+                        }
+                        ArrayList(buffer)
                     }
+                    val old = chart
+                    chart = ChartState(old.symbol, old.interval, snapshot, old.result, old.summary, false, null, old.live)
                     recompute(force = closed)
-                }, { ok -> chart = ChartState(chart.symbol, chart.interval, chart.candles, chart.result, chart.summary, chart.loading, chart.error, ok) }).also { it.start() }
+                }, { ok ->
+                    val old = chart
+                    chart = ChartState(old.symbol, old.interval, old.candles, old.result, old.summary, old.loading, old.error, ok)
+                }).also { it.start() }
             } catch (e: Exception) {
                 chart = ChartState(symbol = symbol, interval = interval, loading = false, error = "Could not load the chart. Check the internet.")
             }
