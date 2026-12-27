@@ -1,6 +1,7 @@
 package com.trademaster.app.data
 
 import com.trademaster.app.engine.Candle
+import com.trademaster.app.engine.CandleValidation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -40,6 +41,12 @@ object Binance {
         else -> path.replace("/api/v3/", "/fapi/v1/")
     }
 
+    private fun checkedCandles(candles: List<Candle>, interval: String): List<Candle> {
+        val report = CandleValidation.validate(candles, interval)
+        if (!report.valid) throw IOException(report.errors.joinToString("; "))
+        return candles
+    }
+
     private fun get(rawPath: String): String {
         var last: Exception? = null
         val path = route(rawPath)
@@ -59,10 +66,11 @@ object Binance {
 
     suspend fun candles(symbol: String, interval: String, limit: Int = 500): List<Candle> = withContext(Dispatchers.IO) {
         val arr = JSONArray(get("/api/v3/klines?symbol=$symbol&interval=$interval&limit=$limit"))
-        List(arr.length()) { i ->
+        val candles = List(arr.length()) { i ->
             val k = arr.getJSONArray(i)
             Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(5).toDouble())
         }
+        checkedCandles(candles, interval)
     }
 
     /** Latest prices for a few coins at once. */
@@ -97,7 +105,7 @@ object Binance {
             progress(minOf(out.size, total))
             if (arr.length() < 1000) break
         }
-        out.dropLast(1).takeLast(total)   // the newest candle is still forming
+        checkedCandles(out.dropLast(1).takeLast(total), interval)   // the newest candle is still forming
     }
 
     /** Best bid and ask of every coin: symbol -> (bid, ask). */
@@ -115,10 +123,11 @@ object Binance {
     /** Candles that opened at or after [start] (up to 1000). */
     suspend fun candlesSince(symbol: String, interval: String, start: Long): List<Candle> = withContext(Dispatchers.IO) {
         val arr = JSONArray(get("/api/v3/klines?symbol=$symbol&interval=$interval&startTime=$start&limit=1000"))
-        List(arr.length()) { i ->
+        val candles = List(arr.length()) { i ->
             val k = arr.getJSONArray(i)
             Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(5).toDouble())
         }
+        checkedCandles(candles, interval)
     }
 
     /** Every USDT spot pair that is trading, biggest volume first. */
