@@ -42,6 +42,32 @@ class ConsensusTest {
         assertNull(Consensus.vote(candles.take(50), Strategies.all))
     }
 
+    @Test fun staleSignalsDoNotVoteAsCurrentOpinions() {
+        val candles = List(400) { i ->
+            val p = 100.0 + i * 0.01
+            Candle(i * 60_000L, p, p + 0.2, p - 0.2, p + 0.05, 1000.0)
+        }
+        fun strategy(signalAge: Int) = object : Strategy {
+            override val id = signalAge + 1
+            override val name = "age-$signalAge"
+            override val about = "test"
+            override fun run(candles: List<Candle>): StrategyResult {
+                val index = candles.lastIndex - signalAge
+                val signal = Signal(index, candles[index].time, Side.BUY, candles[index].close,
+                    candles[index].close + 2.0, candles[index].close - 1.0)
+                return StrategyResult(listOf(signal), emptyList())
+            }
+        }
+
+        val fresh = Consensus.vote(candles, listOf(strategy(0), strategy(1)))
+        val stale = Consensus.vote(candles, listOf(strategy(3)))
+        assertNotNull(fresh)
+        assertEquals(2, fresh!!.buy)
+        assertEquals(0, fresh.sell)
+        assertNotNull(stale)
+        assertEquals(0, stale!!.voters)
+    }
+
     @Test fun signalFromVoteHasSameRiskRules() {
         val v = Vote(8, 1, 70, 100.0, 2.0, 1_000_000L, listOf("A", "B", "C", "D", "E"), emptyList())
         val s = Scan.fromVote("BTCUSDT", "5m", Side.BUY, v, 1_100_000L)!!
@@ -50,6 +76,6 @@ class ConsensusTest {
         assertEquals(89, s.confirm)
         assertEquals(8, s.agree); assertEquals(9, s.voters)
         assertEquals("A, B, C, D", s.who)
-        assertNull(Scan.fromVote("BTCUSDT", "5m", Side.BUY, v, 9_000_000L)) // too old
+        assertNull(Scan.fromVote("BTCUSDT", "5m", Side.BUY, v, 9_000_000L))
     }
 }
