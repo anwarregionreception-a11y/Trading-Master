@@ -94,7 +94,7 @@ fun BotScreen(vm: MainVM) {
     val fmt = remember { SimpleDateFormat("dd MMM HH:mm:ss", Locale.US) }
 
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> TRADING MASTER AI", "AI assistant. Decision support only, not a financial advisor.", onBack = { vm.back() })
+        TopBar(if (vm.screen == Screen.ModernAiSignal) "> MODERN AI SIGNAL" else "> TRADING MASTER AI", if (vm.screen == Screen.ModernAiSignal) "Adaptive strategy-family weighting for Crypto + Forex. Paper trading only." else "AI assistant. Decision support only, not a financial advisor.", onBack = { vm.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 BotAvatar(bot.state, accent, speaking, Modifier.fillMaxWidth().widthIn(max = 300.dp).height(270.dp))
