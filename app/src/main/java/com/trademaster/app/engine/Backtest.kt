@@ -7,7 +7,8 @@ class BtStats(
     val n: Int, val wins: Int, val losses: Int, val expired: Int,
     val avgR: Double, val profitFactor: Double?, val maxDrawdownR: Double, val avgHoldBars: Double,
 ) {
-    val winRate: Double? get() = if (n == 0) null else wins * 100.0 / n
+    /** TP rate among trades that reached a TP or SL; time-expired trades are reported separately. */
+    val winRate: Double? get() = if (wins + losses == 0) null else wins * 100.0 / (wins + losses)
     companion object { val EMPTY = BtStats(0, 0, 0, 0, 0.0, null, 0.0, 0.0) }
 }
 
