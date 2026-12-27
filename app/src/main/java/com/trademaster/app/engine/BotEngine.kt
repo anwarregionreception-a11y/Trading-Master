@@ -183,6 +183,16 @@ object TfMath {
     }
 }
 
+/** Strict setup-quality gate. This is not a calibrated win probability. */
+object SignalQuality {
+    fun isHigh(
+        combined: Double, agreeingFamilies: Int, agreeingTimeframes: Int, timeframeCount: Int,
+        regimeConfidence: Double, higherTimeframeAligned: Boolean, opposingTimeframes: Int, regime: Regime,
+    ): Boolean = abs(combined) >= 0.45 && agreeingFamilies >= 5 &&
+        agreeingTimeframes == timeframeCount && regimeConfidence >= 0.6 &&
+        higherTimeframeAligned && opposingTimeframes == 0 && regime != Regime.HIGH_VOL && regime != Regime.UNCERTAIN
+}
+
 object Brain {
     const val FEE_SPOT = 0.001
     const val FEE_FUT = 0.0004
@@ -294,7 +304,11 @@ object Brain {
         if (regime.regime == Regime.HIGH_VOL) { pts--; warnings.add("Volatility is unusually high. Short moves are hard to predict.") }
         if (htf.trend == -dir) warnings.add("The ${htf.tf} trend is against this signal.")
         if (main2.dataOk && main2.conflicts.isNotEmpty()) warnings.addAll(main2.conflicts.take(2))
-        val confidence = when { pts >= 4 -> "High"; pts >= 2 -> "Moderate"; else -> "Low" }
+        val highQuality = SignalQuality.isHigh(
+            combined, agreeing.size, tfAgree, readings.size, regime.confidence,
+            htf.trend == dir, tfOppose, regime.regime,
+        )
+        val confidence = when { highQuality -> "High"; pts >= 2 -> "Moderate"; else -> "Low" }
         reasons.add("${agreeing.size} independent strategy families agree on $main: ${agreeing.joinToString()}.")
         reasons.add("Timeframes: " + readings.joinToString { "${it.tf} ${if (it.score > 0.05) "bullish" else if (it.score < -0.05) "bearish" else "neutral"}" } + ".")
         reasons.add("Expected move over ${i.horizonMin} min is about ${"%.3f".format(atrH / i.price * 100)}% (1 ATR); costs about ${"%.3f".format(cost * 100)}% round trip.")
