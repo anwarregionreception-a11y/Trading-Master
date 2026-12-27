@@ -61,6 +61,7 @@ sealed interface Screen {
     data object Paper : Screen
     data object Scanner : Screen
     data object Bot : Screen
+    data object ModernAiSignal : Screen
     data object Backtest : Screen
     data object Patterns : Screen
     data object Records : Screen
@@ -250,14 +251,14 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
         if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Paper) startPaper()
-        if (s is Screen.Bot) bot.load()
+        if (s is Screen.Bot || s is Screen.ModernAiSignal) bot.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.ModernAiSignal, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
             Screen.Forex, Screen.Quotex, Screen.Terminal -> open(Screen.Market)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
