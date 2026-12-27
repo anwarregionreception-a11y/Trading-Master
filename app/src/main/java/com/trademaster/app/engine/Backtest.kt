@@ -9,6 +9,13 @@ class BtStats(
 ) {
     /** TP rate among trades that reached a TP or SL; time-expired trades are reported separately. */
     val winRate: Double? get() = if (wins + losses == 0) null else wins * 100.0 / (wins + losses)
+    /** Sample-adjusted expectancy penalized by drawdown; null when no completed trades exist. */
+    val qualityScore: Double? get() {
+        val completed = wins + losses
+        if (completed == 0) return null
+        val reliability = kotlin.math.sqrt(completed.toDouble() / (completed + 20.0))
+        return avgR * reliability / (1.0 + maxDrawdownR / kotlin.math.sqrt(completed.toDouble()))
+    }
     companion object { val EMPTY = BtStats(0, 0, 0, 0, 0.0, null, 0.0, 0.0) }
 }
 
