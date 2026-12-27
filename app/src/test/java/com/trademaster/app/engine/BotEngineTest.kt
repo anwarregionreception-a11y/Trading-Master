@@ -78,6 +78,15 @@ class BotEngineTest {
         return BotInput("BTCUSDT", false, horizon, tfs, candles, 100.0, spread, now2)
     }
 
+    @Test fun highQualityRequiresEveryConfluenceGate() {
+        assertTrue(SignalQuality.isHigh(0.62, 6, 3, 3, 0.72, true, 0, Regime.STRONG_UP))
+        assertFalse(SignalQuality.isHigh(0.62, 4, 3, 3, 0.72, true, 0, Regime.STRONG_UP))
+        assertFalse(SignalQuality.isHigh(0.62, 6, 2, 3, 0.72, true, 0, Regime.STRONG_UP))
+        assertFalse(SignalQuality.isHigh(0.62, 6, 3, 3, 0.72, false, 0, Regime.STRONG_UP))
+        assertFalse(SignalQuality.isHigh(0.62, 6, 3, 3, 0.72, true, 1, Regime.STRONG_UP))
+        assertFalse(SignalQuality.isHigh(0.62, 6, 3, 3, 0.72, true, 0, Regime.HIGH_VOL))
+    }
+
     @Test fun staleDataGivesWait() {
         val i = input(listOf("1m", "5m", "15m"), now + 3_600_000L, now) { 100.0 + it * 0.3 }
         val s = Brain.decide(i)
