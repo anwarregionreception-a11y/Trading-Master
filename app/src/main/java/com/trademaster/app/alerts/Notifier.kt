@@ -62,6 +62,29 @@ object Notifier {
             .setContentIntent(openIntent(context, null, 1))
             .build()
 
+    /** One-shot heads-up notification for strict high-quality AI signals. */
+    @SuppressLint("MissingPermission")
+    fun signal(context: Context, e: AlertEvent) {
+        val app = context.applicationContext
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val id = 30_000 + (e.symbol.hashCode() and 0xFFFF)
+        val n = NotificationCompat.Builder(app, ALERT_CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(e.title)
+            .setContentText(e.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(e.text))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent(app, e.symbol, id))
+            .build()
+        try { NotificationManagerCompat.from(app).notify(id, n) } catch (_: Exception) {}
+    }
+
     /** Posts the alert, then again after 15 s and 30 s so it is noticed (3 times in all). */
     @SuppressLint("MissingPermission")
     fun alert(context: Context, e: AlertEvent) {
