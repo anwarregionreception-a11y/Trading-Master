@@ -20,7 +20,7 @@ class BtResult(
     val symbol: String, val interval: String, val candles: Int, val fromTime: Long, val toTime: Long, val splitTime: Long,
     val costPct: Double, val strategies: List<StratResult>,
     val byRegime: Map<String, BtStats>, val byFamily: Map<String, BtStats>,
-    /** Average out-of-sample result of the 10 strategies that looked best in-sample, against the average of all. */
+    /** Average out-of-sample result of the 10 highest-quality in-sample strategies, against the average of all. */
     val topPicksOos: Double?, val allOos: Double?, val totalTrades: Int,
     /** Chart pattern name to (in-sample, out-of-sample). Filled by [Backtest.runPatterns]. */
     val patterns: Map<String, Pair<BtStats, BtStats>> = emptyMap(),
@@ -91,7 +91,7 @@ object Backtest {
         }
         val byRegime = all.groupBy { regimeAt(it.index)?.label ?: "Not enough history" }.mapValues { stats(it.value) }
         val byFamily = all.filter { it.index >= splitIdx }.groupBy { familyOf(it.strategyId) }.mapValues { stats(it.value) }
-        val picks = results.filter { it.inSample.n >= 20 && it.outOfSample.n >= 5 }.sortedByDescending { it.inSample.avgR }.take(10)
+        val picks = results.filter { it.inSample.n >= 20 && it.outOfSample.n >= 5 }.sortedByDescending { it.inSample.qualityScore ?: Double.NEGATIVE_INFINITY }.take(10)
         val oosAll = results.filter { it.outOfSample.n >= 5 }
         return BtResult(
             symbol, interval, n, candles.first().time, candles.last().time, candles[splitIdx].time, costFrac * 100, results, byRegime, byFamily,
