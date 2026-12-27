@@ -18,11 +18,11 @@ class Vote(
 
 /**
  * Asks every strategy of a panel for its latest opinion and counts them.
- * A strategy's opinion is the direction of its most recent signal within the last [WINDOW] closed candles.
- * No recent signal means it abstains.
+ * Only signals on the latest two closed candles are considered fresh.
+ * Older signals abstain instead of being carried forward as current votes.
  */
 object Consensus {
-    const val WINDOW = 6
+    const val WINDOW = 2
     const val MIN_CANDLES = 120
 
     fun vote(closed: List<Candle>, panel: List<Strategy>): Vote? {
