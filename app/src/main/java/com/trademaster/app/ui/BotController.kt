@@ -9,6 +9,8 @@ import com.trademaster.app.data.Binance
 import com.trademaster.app.data.BotOutcome
 import com.trademaster.app.data.BotRecord
 import com.trademaster.app.data.BotStore
+import com.trademaster.app.alerts.AlertEvent
+import com.trademaster.app.alerts.Notifier
 import com.trademaster.app.engine.Aggregate
 import com.trademaster.app.engine.BotInput
 import com.trademaster.app.engine.Evidence
@@ -146,8 +148,29 @@ class BotController(
         }
     }
 
+    /** Sends only strict High-quality setups. The label is a confluence grade, never a claimed win percentage. */
+    private fun notifyHighSignal(sg: BotSignal) {
+        if (sg.verdict == Verdict.WAIT || sg.confidence != "High") return
+        val now = System.currentTimeMillis()
+        val key = "${sg.symbol}|${sg.verdict}|${sg.horizonMin}"
+        val prefs = ctx.getSharedPreferences("tm_pro_signal_alerts", Context.MODE_PRIVATE)
+        val cooldownMs = maxOf(5 * 60_000L, sg.horizonMin * 60_000L)
+        val last = prefs.getLong(key, 0L)
+        if (now - last < cooldownMs) return
+        val side = if (sg.verdict == Verdict.BUY) "BUY" else "SELL"
+        val regime = sg.regime?.regime?.label ?: "Unknown"
+        val body = "${sg.symbol} · $side\nEntry: ${com.trademaster.app.data.fmtPrice(sg.entry)}\n" +
+            "Stop loss: ${com.trademaster.app.data.fmtPrice(sg.sl)}\n" +
+            "TP1: ${com.trademaster.app.data.fmtPrice(sg.tp1)} · TP2: ${com.trademaster.app.data.fmtPrice(sg.tp2)}\n" +
+            "Quality: High · ${sg.tfs.joinToString("/")} · $regime\n" +
+            "Strict confluence grade, not a 90% win-probability claim. Paper trading only."
+        Notifier.signal(ctx, AlertEvent(sg.symbol, "TRADING MASTER · $side SIGNAL", body, side, now))
+        prefs.edit().putLong(key, now).apply()
+    }
+
     private fun finish(sg: BotSignal) {
         signal = sg
+        notifyHighSignal(sg)
         if (sg.verdict == Verdict.WAIT) step(BotState.WAITING, sg.reasons.firstOrNull() ?: "NO TRADE")
         else {
             step(BotState.SIGNAL_READY, "${if (sg.verdict == Verdict.BUY) "BUY" else "SELL"} ${sg.symbol.removeSuffix("USDT")}")
@@ -236,7 +259,11 @@ class BotController(
             if (!scanning) return
             val sg = try { analyzeCoin(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
             rows.add(RankRow(s, sg.verdict, sg.combined, sg.confidence, sg.reasons.firstOrNull() ?: ""))
-            if (sg.verdict != Verdict.WAIT && (best == null || abs(sg.combined) > abs(best.combined))) best = sg
+            if (sg.verdict != Verdict.WAIT && (
+                    best == null ||
+                    (sg.confidence == "High" && best.confidence != "High") ||
+                    (sg.confidence == best.confidence && abs(sg.combined) > abs(best.combined))
+                )) best = sg
             if (best == null && rows.size == 1) signal = sg
         }
         ranking = rows.sortedByDescending { abs(it.combined) }
