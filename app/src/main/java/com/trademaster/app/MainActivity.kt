@@ -14,6 +14,7 @@ import com.trademaster.app.ui.HubScreen
 import com.trademaster.app.ui.OverviewScreen
 import com.trademaster.app.ui.PaperScreen
 import com.trademaster.app.ui.BotScreen
+import com.trademaster.app.ui.DayTraderScreen
 import com.trademaster.app.ui.BacktestScreen
 import com.trademaster.app.ui.PatternsScreen
 import com.trademaster.app.ui.RecordsScreen
@@ -103,6 +104,7 @@ private fun Root(vm: MainVM) {
             Screen.Overview -> OverviewScreen(vm)
             Screen.Analysis -> AnalysisScreen(vm)
             Screen.Paper -> PaperScreen(vm)
+            Screen.DayTrade -> DayTraderScreen(vm)
             Screen.Scanner -> ScannerScreen(vm)
             Screen.Bot -> BotScreen(vm)
             Screen.Backtest -> BacktestScreen(vm)

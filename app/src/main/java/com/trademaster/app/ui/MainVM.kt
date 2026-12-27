@@ -59,6 +59,7 @@ sealed interface Screen {
     data object Overview : Screen
     data object Analysis : Screen
     data object Paper : Screen
+    data object DayTrade : Screen
     data object Scanner : Screen
     data object Bot : Screen
     data object Backtest : Screen
@@ -250,6 +251,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.Alerts) recentAlerts = AlertBus.recent.toList()
         if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Paper) startPaper()
+        if (s is Screen.DayTrade) { if (coins.isEmpty() && !coinsLoading) loadCoins(); catchUpPaper() }
         if (s is Screen.Bot) bot.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
@@ -257,7 +259,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records, Screen.DayTrade -> open(Screen.Hub)
             Screen.Forex, Screen.Quotex, Screen.Terminal -> open(Screen.Market)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
@@ -334,8 +336,9 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 val from = paper.positions.filter { it.symbol == sym }.minOf { it.checkedUntil }
                 val age = System.currentTimeMillis() - from
                 val iv = when { age < 16 * 3_600_000L -> "1m"; age < 80 * 3_600_000L -> "5m"; else -> "1h" }
-                var a = paper
-                for (k in Binance.candlesSince(sym, iv, from)) {
+                val bars = Binance.candlesSince(sym, iv, from)
+                var a = paper   // read after the download, so a trade made meanwhile is kept
+                for (k in bars) {
                     if (k.time < from) continue
                     a = Paper.tick(a, sym, k.high, k.low, k.time)
                 }
@@ -345,6 +348,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {}
         }
     }
+
+    private fun catchUpPaper() { viewModelScope.launch { catchUp() } }
 
     private fun startPaper() {
         paperJob?.cancel()
@@ -377,6 +382,14 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             paperMessage = "Opened ${if (dir == Dir.LONG) "LONG" else "SHORT"} ${paperSymbol.removeSuffix("USDT")}"
             paperPrefill = null
         } else paperMessage = r.error
+    }
+
+    /** Spot paper buy for the Day Trader screen. [cost] is the money spent before the fee. */
+    fun dayBuy(symbol: String, price: Double, cost: Double, tp: Double, sl: Double): String {
+        val r = Paper.open(paper, symbol, Market.SPOT, Dir.LONG, 1, cost, price, tp, sl, System.currentTimeMillis(), System.nanoTime())
+        val a = r.account ?: return r.error ?: "Could not open"
+        savePaper(a)
+        return "Paper bought ${symbol.removeSuffix("USDT")} at $price. See Paper Trading."
     }
 
     fun paperClose(id: Long) {

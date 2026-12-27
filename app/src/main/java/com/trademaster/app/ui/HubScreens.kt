@@ -136,7 +136,7 @@ fun HubScreen(vm: MainVM) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("RC", "Strategy Records", "Leaderboard: which strategy hit the most TP", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Records) }
-                Spacer(Modifier.weight(1f))
+                Tile("DT", "Day Trader", "Breakout scan, stop and target, Time Machine, risk check", Hx.amber, Modifier.weight(1f)) { vm.open(Screen.DayTrade) }
             }
             if (vm.user?.owner == true) {
                 Spacer(Modifier.height(10.dp))
