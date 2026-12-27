@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.trademaster.app.engine.BtResult
 import com.trademaster.app.engine.BtStats
 import com.trademaster.app.engine.StratResult
+import com.trademaster.app.engine.WalkForwardReport
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,7 +77,7 @@ fun BacktestScreen(vm: MainVM) {
                     T("Uses ${if (vm.bot.derivatives) "futures" else "spot"} fees from the AI Bot setting. Same rule for every strategy: stop 1.5 x ATR, target 2 x the stop.", Hx.dim, 10.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
-            bt.result?.let { Results(it, fmt) }
+            bt.result?.let { Results(it, fmt, bt.walkForward) }
             Spacer(Modifier.height(14.dp))
             T(
                 "How to read this: R means the distance to the stop. +2R is a win, -1R a loss, after costs. Expectancy is the average R per trade. " +
@@ -89,7 +90,7 @@ fun BacktestScreen(vm: MainVM) {
 }
 
 @Composable
-private fun Results(r: BtResult, fmt: SimpleDateFormat) {
+private fun Results(r: BtResult, fmt: SimpleDateFormat, walkForward: WalkForwardReport?) {
     Spacer(Modifier.height(12.dp))
     Panel(Modifier.fillMaxWidth(), border = Hx.cyan.copy(alpha = 0.6f)) {
         Column {
@@ -116,6 +117,19 @@ private fun Results(r: BtResult, fmt: SimpleDateFormat) {
         }
     }
     val judged = r.strategies.filter { it.outOfSample.n >= 10 }
+    walkForward?.let { wf ->
+        Spacer(Modifier.height(10.dp))
+        Panel(Modifier.fillMaxWidth(), border = if (wf.hasEnoughEvidence) Hx.neon.copy(alpha = 0.6f) else Hx.amber.copy(alpha = 0.6f)) {
+            Column {
+                T("ROLLING WALK-FORWARD VALIDATION", Hx.cyan, 12.sp, bold = true)
+                T("${wf.folds.size} chronological test windows; each window selected strategies using earlier candles only.", Hx.dim, 10.sp)
+                T("Selected strategies: ${if (wf.selectedStrategyIds.isEmpty()) "none met the minimum training sample" else wf.selectedStrategyIds.joinToString()}", Hx.text, 10.sp)
+                T("Selected set OOS: ${wf.aggregateOutOfSample.n} trades, ${r2(wf.aggregateOutOfSample.avgR)} average R, win ${wf.aggregateOutOfSample.winRate?.let { String.format(Locale.US, "%.1f%%", it) } ?: "-"}, PF ${wf.aggregateOutOfSample.profitFactor?.let { String.format(Locale.US, "%.2f", it) } ?: "-"}", Hx.text, 10.sp)
+                T("All-strategy baseline OOS: ${wf.baselineOutOfSample.n} trades, ${r2(wf.baselineOutOfSample.avgR)} average R", Hx.dim, 10.sp)
+                T(if (wf.hasEnoughEvidence) "Evidence threshold reached; still historical paper research, not a guarantee." else "INSUFFICIENT SAMPLE: need at least 3 folds and 30 selected-set OOS trades before treating this as meaningful evidence.", Hx.amber, 10.sp, bold = true)
+            }
+        }
+    }
     Spacer(Modifier.height(10.dp))
     T("BEST OUT-OF-SAMPLE (at least 10 trades)", Hx.cyan, 12.sp, bold = true)
     Spacer(Modifier.height(6.dp))
