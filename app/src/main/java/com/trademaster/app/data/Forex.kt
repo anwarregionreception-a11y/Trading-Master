@@ -1,6 +1,7 @@
 package com.trademaster.app.data
 
 import com.trademaster.app.engine.Candle
+import com.trademaster.app.engine.CandleValidation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -78,6 +79,9 @@ object Forex {
             out.add(Candle(ts.getLong(i) * 1000L, if (o.isNull(i)) cl else o.getDouble(i), if (h.isNull(i)) cl else h.getDouble(i), if (l.isNull(i)) cl else l.getDouble(i), cl, 0.0))
         }
         val price = r.getJSONObject("meta").optDouble("regularMarketPrice", out.lastOrNull()?.close ?: Double.NaN)
-        Series((if (dropForming) out.dropLast(1) else out).takeLast(600), price, r.getJSONObject("meta").optLong("regularMarketTime", 0L) * 1000L)
+        val closed = (if (dropForming) out.dropLast(1) else out).takeLast(600)
+        val validation = CandleValidation.validate(closed, interval)
+        if (!validation.valid) throw IOException(validation.errors.joinToString("; "))
+        Series(closed, price, r.getJSONObject("meta").optLong("regularMarketTime", 0L) * 1000L)
     }
 }
