@@ -53,5 +53,18 @@ class BacktestTest {
         assertEquals(0.5, st.avgR, 1e-9)
         assertEquals(2.0, st.profitFactor!!, 1e-9)
         assertEquals(2.0, st.maxDrawdownR, 1e-9)
+        assertEquals(50.0, st.winRate!!, 1e-9)
+    }
+
+    @Test fun expiredTradesAreExcludedFromCompletedTradeWinRate() {
+        fun t(i: Int, r: Double, o: Outcome) = BtTrade(1, i, 0L, Side.BUY, r, o, 120, null)
+        val st = Backtest.stats(listOf(
+            t(1, 2.0, Outcome.TP),
+            t(2, -1.0, Outcome.SL),
+            t(3, -0.5, Outcome.OPEN),
+        ))
+        assertEquals(3, st.n)
+        assertEquals(1, st.expired)
+        assertEquals(50.0, st.winRate!!, 1e-9)
     }
 }
