@@ -8,6 +8,8 @@ import com.trademaster.app.data.Binance
 import com.trademaster.app.engine.Backtest
 import com.trademaster.app.engine.BtResult
 import com.trademaster.app.engine.Brain
+import com.trademaster.app.engine.WalkForward
+import com.trademaster.app.engine.WalkForwardReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ class BacktestController(private val scope: CoroutineScope) {
     var running by mutableStateOf(false); private set
     var progress by mutableStateOf(""); private set
     var result by mutableStateOf<BtResult?>(null); private set
+    var walkForward by mutableStateOf<WalkForwardReport?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var interval by mutableStateOf("5m"); private set
     var count by mutableIntStateOf(3000); private set
@@ -30,7 +33,7 @@ class BacktestController(private val scope: CoroutineScope) {
 
     fun run(symbol: String, derivatives: Boolean) {
         if (running) return
-        running = true; error = null; result = null
+        running = true; error = null; result = null; walkForward = null
         job = scope.launch {
             try {
                 progress = "Downloading real ${interval} candles for ${symbol.removeSuffix("USDT")}..."
@@ -48,6 +51,10 @@ class BacktestController(private val scope: CoroutineScope) {
                     Backtest.runPatterns(candles, fee, spread, Brain.SLIPPAGE) { done, total -> progress = "Testing chart patterns ($done of $total steps)..." }
                 }
                 result = BtResult(base.symbol, base.interval, base.candles, base.fromTime, base.toTime, base.splitTime, base.costPct, base.strategies, base.byRegime, base.byFamily, base.topPicksOos, base.allOos, base.totalTrades, pat)
+                walkForward = withContext(Dispatchers.Default) {
+                    progress = "Running rolling walk-forward validation..."
+                    WalkForward.run(candles) 
+                }
                 progress = "Done."
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = "Could not finish. Check your internet and try again."
@@ -56,5 +63,5 @@ class BacktestController(private val scope: CoroutineScope) {
         }
     }
 
-    fun reset() { job?.cancel(); running = false; result = null; error = null; progress = "" }
+    fun reset() { job?.cancel(); running = false; result = null; walkForward = null; error = null; progress = "" }
 }
