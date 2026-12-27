@@ -57,10 +57,16 @@ class StrategiesTest {
         assertTrue(any.signals.size >= both.signals.size)
     }
 
-    @Test fun rankingPutsMostTakeProfitHitsFirst() {
+    @Test fun rankingUsesRiskAdjustedMetricsAndMinimumSample() {
         val ranks = Ranking.rank(market(), Strategies.all)
         assertTrue(ranks.isNotEmpty())
-        for (i in 1 until ranks.size) assertTrue(ranks[i - 1].summary.tp >= ranks[i].summary.tp)
+        for (rank in ranks) {
+            assertTrue(rank.summary.tp + rank.summary.sl >= Ranking.MIN_COMPLETED_TRADES)
+            assertTrue(rank.expectancyR.isFinite())
+            assertTrue(rank.maxDrawdownR >= 0.0)
+            assertTrue(rank.qualityScore.isFinite())
+        }
+        for (i in 1 until ranks.size) assertTrue(ranks[i - 1].qualityScore >= ranks[i].qualityScore)
     }
 
     @Test fun tooFewCandlesGivesNothing() {
