@@ -184,6 +184,7 @@ fun BotScreen(vm: MainVM) {
                         if (bot.scanning) HxButton("STOP SCAN", Hx.red) { bot.stopScan() } else HxButton("START SCAN", Hx.neon) { bot.startScan() }
                     } else HxButton(if (bot.busy) "WORKING..." else "ANALYZE NOW", Hx.neon, enabled = !bot.busy) { bot.analyzeNow() }
                     T("Paper trading only. The bot never places real orders.", Hx.dim, 10.sp, modifier = Modifier.padding(top = 6.dp))
+                    T("Strict High-quality signals trigger an Android heads-up popup with entry, TP and SL. Allow Trading Master notifications in Android settings. High is a confluence grade, not a guaranteed win rate.", Hx.amber, 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
 
