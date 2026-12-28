@@ -179,7 +179,10 @@ fun StrategyListScreen(vm: MainVM) {
     val q = query.trim().lowercase()
     val shown = Strategies.all.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.id.toString() == q }
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> STRATEGIES", "Pick one of ${Strategies.all.size} strategies. You can change it inside the chart.", onBack = { vm.back() })
+        TopBar("> STRATEGIES", "Pick manually or let AI choose for each coin.", onBack = { vm.back() })
+        Box(Modifier.padding(horizontal = 12.dp)) {
+            HxButton("AI AUTOPILOT  ·  CHOOSE COIN FIRST", Hx.cyan) { vm.open(Screen.CoinList(0)) }
+        }
         OutlinedTextField(
             value = query, onValueChange = { query = it.take(24) }, singleLine = true, textStyle = monoStyle,
             label = { T("search strategy", Hx.dim, 12.sp) }, colors = hxFieldColors(),
@@ -209,13 +212,13 @@ private fun StrategyRow(s: Strategy, onClick: () -> Unit) {
 @Composable
 fun CoinListScreen(vm: MainVM, strategyId: Int) {
     var query by remember { mutableStateOf("") }
-    val strat = Strategies.byId(strategyId)
+    val strat = if (strategyId == 0) null else Strategies.byId(strategyId)
     val shown = remember(vm.coins, query) {
         val q = query.trim().uppercase()
         if (q.isEmpty()) vm.coins else vm.coins.filter { it.base.contains(q) }
     }
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> SELECT COIN", strat.name, onBack = { vm.back() })
+        TopBar("> SELECT COIN", strat?.name ?: "AI Autopilot will select the best-fit strategy", onBack = { vm.back() })
         OutlinedTextField(
             value = query, onValueChange = { query = it.take(12) }, singleLine = true, textStyle = monoStyle,
             label = { T("search coin (BTC, ETH...)", Hx.dim, 12.sp) }, colors = hxFieldColors(),
