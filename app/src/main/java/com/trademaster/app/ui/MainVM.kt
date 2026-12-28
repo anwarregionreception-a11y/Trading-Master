@@ -67,6 +67,7 @@ sealed interface Screen {
     data object Patterns : Screen
     data object Records : Screen
     data object Forex : Screen
+    data object DayTrader : Screen
     data object Quotex : Screen
     data object Terminal : Screen
     data object StrategyList : Screen
@@ -256,6 +257,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if ((s is Screen.Overview || s is Screen.Hub) && coins.isEmpty() && !coinsLoading) loadCoins()
         if (s is Screen.Paper) startPaper()
         if (s is Screen.Bot || s is Screen.ModernAiSignal) bot.load()
+        if (s is Screen.DayTrader || s is Screen.Forex) forex.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
@@ -266,14 +268,14 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         val asset = ForexData.quotexAssets.firstOrNull { it.yahoo == yahoo } ?: return
         forex.chooseTAsset(asset)
         forex.chooseTTf("1m")
-        terminalReturnTo = Screen.Forex
+        terminalReturnTo = Screen.DayTrader
         open(Screen.Terminal)
     }
 
     fun back() {
         when (val s = screen) {
             Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.ModernAiSignal, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
-            Screen.Forex, Screen.Quotex -> open(Screen.Market)
+            Screen.Forex, Screen.DayTrader, Screen.Quotex -> open(Screen.Market)
             Screen.Terminal -> { val target = terminalReturnTo; terminalReturnTo = null; open(target ?: Screen.Market) }
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
