@@ -172,10 +172,8 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 for (g in listOf("Major", "Minor", "Exotic")) Cx(g, g in groups, Hx.amber, Modifier.weight(1f)) { groups = if (g in groups) groups - g else groups + g }
                             }
                             Spacer(Modifier.height(8.dp))
-                            T("How many of the voting strategies must agree", Hx.dim, 10.sp)
-                            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (m in listOf(60, 70, 80, 90)) Cx("$m%", fx.minAgree == m, Hx.amber, Modifier.weight(1f)) { fx.chooseAgree(m) }
-                            }
+                            T("SIGNAL FILTER · TOP 5 RANKED (no minimum score cutoff)", Hx.dim, 10.sp)
+                            T("Day Trader uses the built-in TMP strategy and always ranks up to 5 valid pairs. Low scores are shown as low-confidence setups, not trade recommendations.", Hx.dim, 10.sp)
                             Spacer(Modifier.height(10.dp))
                             HxButton(if (fx.scanning) "ANALYZING ALL PAIRS..." else if (dayTrader) "ANALYZE ALL" else "SCAN NOW", if (fx.scanning) Hx.dim else Hx.neon, enabled = !fx.scanning && groups.isNotEmpty()) { fx.scanNow(groups) }
                             if (fx.scanStatus.isNotEmpty()) T(fx.scanStatus, Hx.amber, 10.sp, modifier = Modifier.padding(top = 4.dp))
@@ -189,7 +187,7 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                     T("${if (dayTrader) "#${rank + 1}  " else ""}${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(s.pair) })
                                     T(if (s.up) "UP (CALL)" else "DOWN (PUT)", if (s.up) Hx.neon else Hx.red, 13.sp, bold = true)
                                 }
-                                T("${s.consensusPct}% live strategy consensus · ${s.agree}/${s.voters} active voters · ${s.interval.uppercase()}", Hx.cyan, 10.sp, bold = true)
+                                T("${s.consensusPct}/100 TMP technical setup score · ${s.interval.uppercase()}", Hx.cyan, 10.sp, bold = true)
                                 T("Entry/SL/TP use current price and 1.5× ATR risk (TP1 2R, TP2 3R).", Hx.dim, 9.sp)
                                 T("ENTRY  ${px(s.price)}", Hx.text, 12.sp, bold = true)
                                 T("STOP LOSS  ${px(s.stopLoss)}", Hx.red, 11.sp, bold = true)
@@ -206,7 +204,7 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                             }
                         }
                     }
-                    T("Ranking uses live strategy agreement, number of active voters and signal freshness. The percentage is NOT a verified win-rate or guaranteed accuracy. Historical accuracy needs enough completed paper-trade outcomes. Signals use closed candles; SL/TP are volatility estimates. Yahoo Finance quotes may be delayed and differ from MT5 broker prices.", Hx.dim, 9.sp)
+                    T("TMP = EMA 20/50/100 trend + RSI 14 + MACD momentum + 20-candle range structure + candle-body confirmation. Score is technical setup strength, NOT win probability. Yahoo Finance volume is not currently reliable in this feed, so volume is excluded rather than fabricated. SL = 1.5× ATR; TP1 = 2R; TP2 = 3R. Quotes may be delayed and differ from broker prices. Paper-test every result.", Hx.dim, 9.sp)
                 }
                 3 -> {
                     Panel(Modifier.fillMaxWidth()) {
