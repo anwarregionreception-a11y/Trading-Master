@@ -265,9 +265,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     /** Open the practice terminal chart for the exact Forex pair the user tapped. */
     fun openForexChart(pair: String) {
         val yahoo = ForexData.pairs.firstOrNull { it.code == pair }?.yahoo ?: return
-        val asset = ForexData.quotexAssets.firstOrNull { it.yahoo == yahoo } ?: return
-        forex.chooseTAsset(asset)
-        forex.chooseTTf("1m")
+        val asset = ForexData.quotexAssets.firstOrNull { it.yahoo == yahoo } ?: com.trademaster.app.data.QxAsset(ForexData.pretty(pair), yahoo, "Forex")
+        forex.openTerminalAsset(asset, "30m")
         terminalReturnTo = Screen.DayTrader
         open(Screen.Terminal)
     }
