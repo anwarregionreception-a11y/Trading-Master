@@ -20,6 +20,7 @@ import com.trademaster.app.data.ManagedUser
 import com.trademaster.app.data.AuthException
 import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
+import com.trademaster.app.data.Forex as ForexData
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
@@ -92,6 +93,7 @@ class ChartState(
 class MainVM(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf<Screen>(Screen.Login)
         private set
+    private var terminalReturnTo: Screen? = null
     var user by mutableStateOf<UserInfo?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -258,10 +260,21 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
+    /** Open the practice terminal chart for the exact Forex pair the user tapped. */
+    fun openForexChart(pair: String) {
+        val yahoo = ForexData.pairs.firstOrNull { it.code == pair }?.yahoo ?: return
+        val asset = ForexData.quotexAssets.firstOrNull { it.yahoo == yahoo } ?: return
+        forex.chooseTAsset(asset)
+        forex.chooseTTf("1m")
+        terminalReturnTo = Screen.Forex
+        open(Screen.Terminal)
+    }
+
     fun back() {
         when (val s = screen) {
             Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.ModernAiSignal, Screen.Backtest, Screen.Patterns, Screen.Records -> open(Screen.Hub)
-            Screen.Forex, Screen.Quotex, Screen.Terminal -> open(Screen.Market)
+            Screen.Forex, Screen.Quotex -> open(Screen.Market)
+            Screen.Terminal -> { val target = terminalReturnTo; terminalReturnTo = null; open(target ?: Screen.Market) }
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
