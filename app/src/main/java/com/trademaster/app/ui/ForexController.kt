@@ -195,7 +195,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
                         val side = Consensus.decide(v, minAgree, Consensus.minVoters(panel.size)) ?: continue
                         val agree = if (side == Side.BUY) v.buy else v.sell
-                        val risk = (v.atr * 1.5).coerceAtLeast(v.price * 0.0005); val reward1 = risk * 2.0; val reward2 = risk * 3.0; val buy = side == Side.BUY; out.add(FxSignal(p.code, buy, agree, v.voters, v.price, interval, System.currentTimeMillis(), if (buy) v.price - risk else v.price + risk, if (buy) v.price + reward1 else v.price - reward1, if (buy) v.price + reward2 else v.price - reward2)); found++
+                        val atr = v.atr.takeIf { it.isFinite() && it > 0.0 } ?: (v.price * 0.001); val risk = (atr * 1.5).coerceAtLeast(v.price * 0.0005); val reward1 = risk * 2.0; val reward2 = risk * 3.0; val buy = side == Side.BUY; out.add(FxSignal(p.code, buy, agree, v.voters, v.price, interval, System.currentTimeMillis(), if (buy) v.price - risk else v.price + risk, if (buy) v.price + reward1 else v.price - reward1, if (buy) v.price + reward2 else v.price - reward2)); found++
                     }
                 }
                 signals = out.sortedByDescending { it.agree * 100 / maxOf(1, it.voters) }
