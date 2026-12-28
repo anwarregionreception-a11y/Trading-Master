@@ -28,12 +28,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-class FxSignal(val pair: String, val up: Boolean, val agree: Int, val voters: Int, val price: Double, val interval: String, val found: Long)
+class FxSignal(val pair: String, val up: Boolean, val agree: Int, val voters: Int, val price: Double, val interval: String, val found: Long, val stopLoss: Double, val takeProfit1: Double, val takeProfit2: Double)
 
 /** Forex section: pair data, strategy-consensus signals for UP / DOWN, and practice time-based trades. */
 class ForexController(private val ctx: Context, private val scope: CoroutineScope, private val uid: () -> String) {
     var pair by mutableStateOf("EURUSD"); private set
-    var interval by mutableStateOf("1m"); private set
+    var interval by mutableStateOf("30m"); private set
     var price by mutableStateOf(Double.NaN); private set
     var tradePrices by mutableStateOf<Map<String, Double>>(emptyMap()); private set
     var dataNote by mutableStateOf(""); private set
@@ -182,11 +182,11 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                 val list = Forex.pairs.filter { it.group in group }
                 val gate = Semaphore(4)
                 val panel = Strategies.all
-                val step = when (interval) { "1m" -> 60_000L; "5m" -> 300_000L; "15m" -> 900_000L; else -> 3_600_000L }
+                val step = when (interval) { "30m" -> 1_800_000L; "1h" -> 3_600_000L; else -> 14_400_000L }
                 var found = 0; var closedMarkets = 0
                 val out = ArrayList<FxSignal>()
                 coroutineScope {
-                    val jobs = list.map { p -> async(Dispatchers.IO) { p to gate.withPermit { try { Forex.series(p, interval) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } } }
+                    val jobs = list.map { p -> async(Dispatchers.IO) { p to gate.withPermit { try { if (interval == "4h") { val h = Forex.series(p, "1h"); val bars = h.candles.groupBy { it.time / 14_400_000L }.values.mapNotNull { g -> val xs = g.sortedBy { it.time }; if (xs.size < 4) null else Candle(xs.first().time, xs.first().open, xs.maxOf { it.high }, xs.minOf { it.low }, xs.last().close, xs.sumOf { it.volume }) }; Forex.Series(bars.takeLast(600), h.price, h.priceTime) } else Forex.series(p, interval) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } } }
                     for ((i, j) in jobs.withIndex()) {
                         val (p, s) = j.await()
                         scanStatus = "Asking ${panel.size} strategies about ${p.label} (${i + 1}/${list.size})"
@@ -195,7 +195,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
                         val side = Consensus.decide(v, minAgree, Consensus.minVoters(panel.size)) ?: continue
                         val agree = if (side == Side.BUY) v.buy else v.sell
-                        out.add(FxSignal(p.code, side == Side.BUY, agree, v.voters, s.candles.last().close, interval, System.currentTimeMillis())); found++
+                        val risk = (v.atr * 1.5).coerceAtLeast(v.price * 0.0005); val reward1 = risk * 2.0; val reward2 = risk * 3.0; val buy = side == Side.BUY; out.add(FxSignal(p.code, buy, agree, v.voters, v.price, interval, System.currentTimeMillis(), if (buy) v.price - risk else v.price + risk, if (buy) v.price + reward1 else v.price - reward1, if (buy) v.price + reward2 else v.price - reward2)); found++
                     }
                 }
                 signals = out.sortedByDescending { it.agree * 100 / maxOf(1, it.voters) }
