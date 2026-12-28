@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/professional-signal-engine
+      - feature/ai-autopilot-signals
   workflow_dispatch:
 
 jobs:
