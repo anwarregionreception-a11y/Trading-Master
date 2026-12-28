@@ -56,7 +56,7 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
     var query by remember { mutableStateOf("") }
     var stake by remember { mutableStateOf("10") }
     var expiry by remember { mutableStateOf(5) }
-    var groups by remember { mutableStateOf(setOf("Major", "Minor")) }
+    var groups by remember { mutableStateOf(setOf("Major", "Minor", "Exotic")) }
     var note by remember { mutableStateOf<String?>(null) }
     val now by produceNow()
     LaunchedEffect(Unit) { fx.load(); if (dayTrader) fx.chooseInterval("30m") }
@@ -166,8 +166,9 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 for (i in (if (dayTrader) listOf("30m", "1h", "4h") else listOf("1m", "5m", "15m"))) Cx(i.uppercase(), fx.interval == i, Hx.cyan, Modifier.weight(1f)) { fx.chooseInterval(i) }
                             }
                             Spacer(Modifier.height(8.dp))
-                            T("PAIRS TO SCAN", Hx.dim, 10.sp)
+                            T(if (dayTrader) "AUTO SCAN · ${Forex.pairs.size} AVAILABLE PAIRS" else "PAIRS TO SCAN", Hx.dim, 10.sp)
                             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Cx("ALL", groups.containsAll(setOf("Major", "Minor", "Exotic")), Hx.cyan, Modifier.weight(1f)) { groups = setOf("Major", "Minor", "Exotic") }
                                 for (g in listOf("Major", "Minor", "Exotic")) Cx(g, g in groups, Hx.amber, Modifier.weight(1f)) { groups = if (g in groups) groups - g else groups + g }
                             }
                             Spacer(Modifier.height(8.dp))
@@ -176,19 +177,20 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 for (m in listOf(60, 70, 80, 90)) Cx("$m%", fx.minAgree == m, Hx.amber, Modifier.weight(1f)) { fx.chooseAgree(m) }
                             }
                             Spacer(Modifier.height(10.dp))
-                            HxButton(if (fx.scanning) "SCANNING..." else "SCAN NOW", if (fx.scanning) Hx.dim else Hx.neon, enabled = !fx.scanning && groups.isNotEmpty()) { fx.scanNow(groups) }
+                            HxButton(if (fx.scanning) "ANALYZING ALL PAIRS..." else if (dayTrader) "ANALYZE ALL" else "SCAN NOW", if (fx.scanning) Hx.dim else Hx.neon, enabled = !fx.scanning && groups.isNotEmpty()) { fx.scanNow(groups) }
                             if (fx.scanStatus.isNotEmpty()) T(fx.scanStatus, Hx.amber, 10.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    for (s in fx.signals) {
-                        Panel(Modifier.fillMaxWidth().padding(bottom = 6.dp), border = if (s.up) Hx.neon else Hx.red) {
+                    for ((rank, s) in fx.signals.withIndex()) {
+                        Panel(Modifier.fillMaxWidth().padding(bottom = 6.dp), border = if (rank == 0) Hx.amber else if (s.up) Hx.neon else Hx.red) {
                             Column {
                                 Row {
-                                    T("${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(s.pair) })
+                                    T("${if (dayTrader) "#${rank + 1}  " else ""}${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(s.pair) })
                                     T(if (s.up) "UP (CALL)" else "DOWN (PUT)", if (s.up) Hx.neon else Hx.red, 13.sp, bold = true)
                                 }
-                                T("${s.agree} of ${s.voters} strategies agree on ${s.interval.uppercase()}. Risk levels use 1.5× ATR; targets use 2R and 3R.", Hx.dim, 10.sp)
+                                T("${s.consensusPct}% live strategy consensus · ${s.agree}/${s.voters} active voters · ${s.interval.uppercase()}", Hx.cyan, 10.sp, bold = true)
+                                T("Entry/SL/TP use current price and 1.5× ATR risk (TP1 2R, TP2 3R).", Hx.dim, 9.sp)
                                 T("ENTRY  ${px(s.price)}", Hx.text, 12.sp, bold = true)
                                 T("STOP LOSS  ${px(s.stopLoss)}", Hx.red, 11.sp, bold = true)
                                 T("TAKE PROFIT 1  ${px(s.takeProfit1)}", Hx.neon, 11.sp, bold = true)
@@ -204,7 +206,7 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                             }
                         }
                     }
-                    T("Signals use the existing strategy panel on closed Forex candles. SL/TP are volatility-based estimates, not guaranteed levels. Public Yahoo Finance quotes may be delayed and may differ from your MT5 broker. Confirm prices in MT5 before paper testing.", Hx.dim, 9.sp)
+                    T("Ranking uses live strategy agreement, number of active voters and signal freshness. The percentage is NOT a verified win-rate or guaranteed accuracy. Historical accuracy needs enough completed paper-trade outcomes. Signals use closed candles; SL/TP are volatility estimates. Yahoo Finance quotes may be delayed and differ from MT5 broker prices.", Hx.dim, 9.sp)
                 }
                 3 -> {
                     Panel(Modifier.fillMaxWidth()) {
