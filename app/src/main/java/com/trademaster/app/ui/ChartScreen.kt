@@ -57,6 +57,7 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
     val strat = vm.resolve(vm.chartStrategyId)
     val st = vm.chart
     val displayedSignal = if (st.autoMode) st.autoPick?.signal else st.lastSignal
+    val displayedSignals = if (st.autoMode) listOfNotNull(st.autoPick?.signal) else st.result.signals
     var sheet by remember { mutableStateOf(false) }
     if (sheet) StrategySheet(vm) { sheet = false }
     Column(Modifier.fillMaxSize().background(Hx.bg).verticalScroll(rememberScrollState())) {
@@ -126,7 +127,7 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
             Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                 .border(1.dp, Hx.neon, RoundedCornerShape(8.dp))
                 .clickable {
-                    val sg = st.lastSignal
+                    val sg = displayedSignal
                     vm.paperTradeSignal(symbol, sg?.let { if (it.side == com.trademaster.app.engine.Side.BUY) com.trademaster.app.engine.Dir.LONG else com.trademaster.app.engine.Dir.SHORT }, sg?.tp ?: 0.0, sg?.sl ?: 0.0)
                 }.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +156,7 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
                 HxButton("RETRY") { vm.setInterval(st.interval) }
             }
             else -> {
-                Candles(st.candles, st.result.overlays, st.result.signals, Modifier.fillMaxWidth().height(340.dp))
+                Candles(st.candles, st.result.overlays, displayedSignals, Modifier.fillMaxWidth().height(340.dp))
                 if (st.result.overlays.isNotEmpty()) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (o in st.result.overlays) T("— ${o.label}", Color(o.color), 11.sp)
