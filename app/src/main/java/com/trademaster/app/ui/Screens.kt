@@ -129,8 +129,8 @@ fun MarketScreen(vm: MainVM) {
                 vm.open(Screen.Hub)
             }
             Spacer(Modifier.height(14.dp))
-            MarketCard("FOREX", "IQ Option style pairs. Signals and time-based practice trades.", Hx.cyan) {
-                vm.open(Screen.Forex)
+            MarketCard("DAY TRADER", "Forex signals on 30M, 1H and 4H. MT5 demo workflow + paper-only practice.", Hx.cyan) {
+                vm.open(Screen.DayTrader)
             }
             Spacer(Modifier.height(14.dp))
             MarketCard("QUOTEX SIGNALS", "Pick a pair and expiry. Get UP / DOWN / WAIT from the chart. Signal only.", Hx.amber) {
