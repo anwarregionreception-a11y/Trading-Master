@@ -269,13 +269,13 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         scanStatus = "Analyzing ${panel.size} strategies for ${p.label} (${checked}/${list.size})"
                         if (s == null || s.candles.size < 130) continue
                         if (System.currentTimeMillis() - s.candles.last().time > 3 * step + 600_000L) { closedMarkets++; continue }
-                        val buyAndScore = if (interval in setOf("30m", "1h", "4h")) {
+                        val buyAndScore = (if (interval in setOf("30m", "1h", "4h")) {
                             withContext(Dispatchers.Default) { tmpSetup(s.candles) }
                         } else {
                             val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
                             val side = Consensus.decide(v, minAgree, Consensus.minVoters(panel.size)) ?: continue
                             (side == Side.BUY) to ((if (side == Side.BUY) v.buy else v.sell) * 100 / v.voters.coerceAtLeast(1))
-                        } ?: continue
+                        }) ?: continue
                         val buy = buyAndScore.first
                         val score = buyAndScore.second.coerceIn(1, 100)
                         val entry = s.price.takeIf { it.isFinite() && it > 0.0 } ?: s.candles.last().close
