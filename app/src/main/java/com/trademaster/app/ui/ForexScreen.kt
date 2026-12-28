@@ -194,9 +194,11 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 T("TAKE PROFIT 1  ${px(s.takeProfit1)}", Hx.neon, 11.sp, bold = true)
                                 T("TAKE PROFIT 2  ${px(s.takeProfit2)}", Hx.neon, 11.sp, bold = true)
                                 Row(Modifier.padding(top = 6.dp)) {
-                                    HxButton("OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
-                                        fx.choosePair(s.pair); expiry = s.interval.removeSuffix("m").toIntOrNull() ?: 5
-                                        tab = 0
+                                    HxButton(if (dayTrader) "MT5 DEMO SETUP" else "OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
+                                        if (dayTrader) tab = 3 else {
+                                            fx.choosePair(s.pair); expiry = s.interval.removeSuffix("m").toIntOrNull() ?: 5
+                                            tab = 0
+                                        }
                                     }
                                 }
                             }
