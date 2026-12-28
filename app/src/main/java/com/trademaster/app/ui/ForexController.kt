@@ -178,6 +178,78 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         }
     }
 
+
+    /**
+     * Trend-Momentum-Pullback (TMP) score for Day Trader.
+     * Uses closed-candle EMA structure, RSI, MACD histogram, recent range and candle body.
+     * Score is a technical setup-strength score, never a probability of profit.
+     */
+    private fun tmpSetup(candles: List<Candle>): Pair<Boolean, Int>? {
+        if (candles.size < 120) return null
+        val closes = candles.map { it.close }
+        fun ema(values: List<Double>, period: Int): List<Double> {
+            val alpha = 2.0 / (period + 1.0)
+            val out = ArrayList<Double>(values.size)
+            var e = values.first()
+            for (v in values) { e += alpha * (v - e); out.add(e) }
+            return out
+        }
+        val e20 = ema(closes, 20)
+        val e50 = ema(closes, 50)
+        val e100 = ema(closes, 100)
+        val fast = ema(closes, 12)
+        val slow = ema(closes, 26)
+        val macdLine = closes.indices.map { fast[it] - slow[it] }
+        val macdSignal = ema(macdLine, 9)
+        val n = candles.lastIndex
+        var gains = 0.0; var losses = 0.0
+        for (i in (n - 13)..n) {
+            val change = closes[i] - closes[i - 1]
+            if (change > 0) gains += change else losses -= change
+        }
+        val avgGain = gains / 14.0
+        val avgLoss = losses / 14.0
+        val rsi = if (avgLoss <= 1e-12) 100.0 else 100.0 - (100.0 / (1.0 + avgGain / avgLoss))
+        var bull = 0.0
+        var bear = 0.0
+        val close = closes[n]
+        if (close > e20[n] && e20[n] > e50[n]) bull += 20.0
+        if (close < e20[n] && e20[n] < e50[n]) bear += 20.0
+        if (e50[n] > e100[n] && e50[n] > e50[n - 5]) bull += 15.0
+        if (e50[n] < e100[n] && e50[n] < e50[n - 5]) bear += 15.0
+        if (rsi in 52.0..68.0) bull += 15.0
+        if (rsi in 32.0..48.0) bear += 15.0
+        if (macdLine[n] > macdSignal[n] && macdLine[n] > macdLine[n - 1]) bull += 15.0
+        if (macdLine[n] < macdSignal[n] && macdLine[n] < macdLine[n - 1]) bear += 15.0
+        val prior = candles.subList(n - 20, n)
+        val priorHigh = prior.maxOf { it.high }
+        val priorLow = prior.minOf { it.low }
+        if (close > priorHigh) bull += 20.0
+        else if (close < priorLow) bear += 20.0
+        else {
+            val mid = (priorHigh + priorLow) / 2.0
+            if (close > mid) bull += 8.0 else if (close < mid) bear += 8.0
+        }
+        val last = candles[n]
+        val range = (last.high - last.low).coerceAtLeast(1e-12)
+        val bodyRatio = kotlin.math.abs(last.close - last.open) / range
+        if (last.close > last.open && bodyRatio >= 0.45) bull += 10.0
+        if (last.close < last.open && bodyRatio >= 0.45) bear += 10.0
+        if (kotlin.math.abs(bull - bear) < 1.0) return null
+        val buy = bull > bear
+        val score = (50.0 + kotlin.math.abs(bull - bear) * 0.5).toInt().coerceIn(1, 100)
+        return buy to score
+    }
+
+    private fun atrFor(candles: List<Candle>): Double {
+        val start = (candles.size - 14).coerceAtLeast(1)
+        val ranges = (start until candles.size).map { i ->
+            val c = candles[i]; val prev = candles[i - 1].close
+            maxOf(c.high - c.low, kotlin.math.abs(c.high - prev), kotlin.math.abs(c.low - prev))
+        }
+        return ranges.average().takeIf { it.isFinite() && it > 0.0 } ?: candles.last().close * 0.001
+    }
+
     fun scanNow(group: Set<String>) {
         if (scanning) return
         scanning = true; scanStatus = "Reading pairs..."
@@ -197,22 +269,34 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         scanStatus = "Analyzing ${panel.size} strategies for ${p.label} (${checked}/${list.size})"
                         if (s == null || s.candles.size < 130) continue
                         if (System.currentTimeMillis() - s.candles.last().time > 3 * step + 600_000L) { closedMarkets++; continue }
-                        val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
-                        val side = Consensus.decide(v, minAgree, Consensus.minVoters(panel.size)) ?: continue
-                        val agree = if (side == Side.BUY) v.buy else v.sell
-                        val atr = v.atr.takeIf { it.isFinite() && it > 0.0 } ?: (v.price * 0.001); val risk = (atr * 1.5).coerceAtLeast(v.price * 0.0005); val reward1 = risk * 2.0; val reward2 = risk * 3.0; val buy = side == Side.BUY; out.add(FxSignal(p.code, buy, agree, v.voters, v.price, interval, System.currentTimeMillis(), if (buy) v.price - risk else v.price + risk, if (buy) v.price + reward1 else v.price - reward1, if (buy) v.price + reward2 else v.price - reward2)); found++
+                        val buyAndScore = if (interval in setOf("30m", "1h", "4h")) {
+                            withContext(Dispatchers.Default) { tmpSetup(s.candles) }
+                        } else {
+                            val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
+                            val side = Consensus.decide(v, minAgree, Consensus.minVoters(panel.size)) ?: continue
+                            (side == Side.BUY) to ((if (side == Side.BUY) v.buy else v.sell) * 100 / v.voters.coerceAtLeast(1))
+                        } ?: continue
+                        val buy = buyAndScore.first
+                        val score = buyAndScore.second.coerceIn(1, 100)
+                        val entry = s.price.takeIf { it.isFinite() && it > 0.0 } ?: s.candles.last().close
+                        val atr = withContext(Dispatchers.Default) { atrFor(s.candles) }
+                        val risk = (atr * 1.5).coerceAtLeast(entry * 0.0005)
+                        val reward1 = risk * 2.0; val reward2 = risk * 3.0
+                        out.add(FxSignal(p.code, buy, score, 100, entry, interval, System.currentTimeMillis(),
+                            if (buy) entry - risk else entry + risk,
+                            if (buy) entry + reward1 else entry - reward1,
+                            if (buy) entry + reward2 else entry - reward2))
+                        found++
                     }
                 }
                 signals = out.sortedWith(
                     compareByDescending<FxSignal> { it.consensusPct }
-                        .thenByDescending { it.voters }
-                        .thenByDescending { it.agree }
                         .thenByDescending { it.found }
-                )
+                ).take(5)
                 scanStatus = when {
-                    found > 0 -> "Scanned $checked/${list.size} pairs. Ranked $found fresh signal(s) by strategy consensus and voter coverage."
+                    found > 0 -> "Scanned $checked/${list.size} pairs. Showing the top ${minOf(5, found)} setups, ranked by technical score."
                     closedMarkets == list.size -> "Scanned $checked/${list.size} pairs. No fresh data: the forex market looks closed (weekend)."
-                    else -> "Scanned $checked/${list.size} pairs. No pair has enough strategies in agreement right now. WAIT is safer than forcing a signal."
+                    else -> "Scanned $checked/${list.size} pairs. No valid fresh setups: not enough candles or market data."
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { scanStatus = "Something went wrong. Try again." }
             scanning = false
