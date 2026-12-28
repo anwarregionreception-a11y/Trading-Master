@@ -56,10 +56,11 @@ private val INTERVALS = listOf("1m", "5m", "15m", "1h", "4h", "1d")
 fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
     val strat = vm.resolve(vm.chartStrategyId)
     val st = vm.chart
+    val displayedSignal = if (st.autoMode) st.autoPick?.signal else st.lastSignal
     var sheet by remember { mutableStateOf(false) }
     if (sheet) StrategySheet(vm) { sheet = false }
     Column(Modifier.fillMaxSize().background(Hx.bg).verticalScroll(rememberScrollState())) {
-        TopBar(symbol.removeSuffix("USDT") + " / USDT", strat.name, onBack = { vm.back() })
+        TopBar(symbol.removeSuffix("USDT") + " / USDT", if (st.autoMode) "AI AUTOPILOT · ${strat.name}" else strat.name, onBack = { vm.back() })
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (iv in INTERVALS) {
                 val on = iv == st.interval
@@ -81,10 +82,29 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                T("STRATEGY  (tap to change, rank or mix)", Hx.dim, 10.sp)
+                T(if (st.autoMode) "AI SELECTED STRATEGY  (tap to switch manually)" else "STRATEGY  (tap to change, rank or mix)", Hx.dim, 10.sp)
                 T(strat.name, Hx.cyan, 14.sp, bold = true)
             }
             T("▾", Hx.cyan, 20.sp, bold = true)
+        }
+        if (st.autoMode) {
+            Spacer(Modifier.height(8.dp))
+            Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), border = Hx.cyan) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T("AI AUTOPILOT ANALYSIS", Hx.cyan, 12.sp, bold = true)
+                        Spacer(Modifier.weight(1f))
+                        T(st.autoPick?.let { "FIT ${(it.score * 100).toInt()}/100" } ?: "ANALYZING", Hx.amber, 11.sp, bold = true)
+                    }
+                    T(st.autoPick?.reason ?: "Comparing the existing strategies against this coin's market conditions.", Hx.dim, 11.sp)
+                    if (st.autoPick != null && st.autoPick.alternatives.isNotEmpty()) {
+                        T("ALTERNATIVES: ${st.autoPick.alternatives.joinToString(" · ")}", Hx.dim, 10.sp)
+                    }
+                    if (st.autoPick?.signal == null && !st.loading) {
+                        T("WAIT · No fresh setup. Entry / TP / SL are not being suggested.", Hx.amber, 11.sp, bold = true)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         val watching = vm.isWatching()
@@ -141,7 +161,7 @@ fun ChartScreen(vm: MainVM, strategyId: Int, symbol: String) {
                         for (o in st.result.overlays) T("— ${o.label}", Color(o.color), 11.sp)
                     }
                 }
-                SignalCards(st.candles, st.lastSignal, st.summary?.let { Triple(it.total, it.tp, it.sl) }, st.summary?.winRate ?: 0.0, st.summary?.open ?: 0)
+                SignalCards(st.candles, displayedSignal, st.summary?.let { Triple(it.total, it.tp, it.sl) }, st.summary?.winRate ?: 0.0, st.summary?.open ?: 0)
             }
         }
         Spacer(Modifier.height(24.dp))
