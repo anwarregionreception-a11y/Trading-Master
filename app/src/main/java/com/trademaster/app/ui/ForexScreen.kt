@@ -59,7 +59,7 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
     var groups by remember { mutableStateOf(setOf("Major", "Minor")) }
     var note by remember { mutableStateOf<String?>(null) }
     val now by produceNow()
-    LaunchedEffect(Unit) { fx.load() }
+    LaunchedEffect(Unit) { fx.load(); if (dayTrader) fx.chooseInterval("30m") }
     LaunchedEffect(Unit) { while (true) { delay(15_000); fx.tick(); fx.refreshQuote(); fx.refreshOpenTradePrices() } }
     val acc = fx.account
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
