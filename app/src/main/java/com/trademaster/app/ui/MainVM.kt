@@ -82,6 +82,8 @@ class ChartState(
     val loading: Boolean = true,
     val error: String? = null,
     val live: Boolean = false,
+    val autoMode: Boolean = false,
+    val autoPick: com.trademaster.app.engine.AutoStrategyPick? = null,
 ) {
     val lastPrice: Double get() = candles.lastOrNull()?.close ?: Double.NaN
     val lastSignal: Signal? get() = result.signals.lastOrNull()
@@ -548,6 +550,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     fun selectStrategy(id: Int) {
         val s = screen as? Screen.Chart ?: return
         chartStrategyId = id
+        chart = ChartState(chart.symbol, chart.interval, chart.candles, chart.result, chart.summary, chart.loading, chart.error, chart.live, false, null)
         screen = s.copy(strategyId = id)
         recompute(force = true)
     }
@@ -591,11 +594,19 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     private fun startChart(strategyId: Int, symbol: String, interval: String) {
         stopChart()
         chartStrategyId = strategyId
-        chart = ChartState(symbol = symbol, interval = interval, loading = true)
+        chart = ChartState(symbol = symbol, interval = interval, loading = true, autoMode = strategyId == 0)
         chartJob = viewModelScope.launch {
             try {
                 val data = Binance.candles(symbol, interval, 500)
                 buffer = ArrayList(data)
+                val autoPick = if (strategyId == 0) {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        com.trademaster.app.engine.AutoStrategySelector.select(data, symbol, Strategies.all + combos)
+                    }
+                } else null
+                if (strategyId == 0) chartStrategyId = autoPick?.strategyId ?: 1
+                val loaded = chart
+                chart = ChartState(symbol, interval, data, loaded.result, loaded.summary, false, null, loaded.live, strategyId == 0, autoPick)
                 recompute(force = true)
                 live = LiveKline(symbol, interval, { candle, closed ->
                     // Publish each incoming exchange tick to Compose immediately. Keep the
@@ -611,11 +622,11 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                         ArrayList(buffer)
                     }
                     val old = chart
-                    chart = ChartState(old.symbol, old.interval, snapshot, old.result, old.summary, false, null, old.live)
+                    chart = ChartState(old.symbol, old.interval, snapshot, old.result, old.summary, false, null, old.live, old.autoMode, old.autoPick)
                     recompute(force = closed)
                 }, { ok ->
                     val old = chart
-                    chart = ChartState(old.symbol, old.interval, old.candles, old.result, old.summary, old.loading, old.error, ok)
+                    chart = ChartState(old.symbol, old.interval, old.candles, old.result, old.summary, old.loading, old.error, ok, old.autoMode, old.autoPick)
                 }).also { it.start() }
             } catch (e: Exception) {
                 chart = ChartState(symbol = symbol, interval = interval, loading = false, error = "Could not load the chart. Check the internet.")
@@ -631,7 +642,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         val result = resolve(chartStrategyId).run(snapshot)
         val summary = Signals.summarize(snapshot, result.signals)
         val old = chart
-        chart = ChartState(old.symbol, old.interval, snapshot, result, summary, false, null, old.live)
+        chart = ChartState(old.symbol, old.interval, snapshot, result, summary, false, null, old.live, old.autoMode, old.autoPick)
     }
 
     private fun stopChart() {
