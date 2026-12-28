@@ -186,7 +186,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                 var found = 0; var closedMarkets = 0
                 val out = ArrayList<FxSignal>()
                 coroutineScope {
-                    val jobs = list.map { p -> async(Dispatchers.IO) { p to gate.withPermit { try { if (interval == "4h") { val h = Forex.series(p, "1h"); val bars = h.candles.groupBy { it.time / 14_400_000L }.values.mapNotNull { g -> val xs = g.sortedBy { it.time }; if (xs.size < 4) null else Candle(xs.first().time, xs.first().open, xs.maxOf { it.high }, xs.minOf { it.low }, xs.last().close, xs.sumOf { it.volume }) }; Forex.Series(bars.takeLast(600), h.price, h.priceTime) } else Forex.series(p, interval) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } } }
+                    val jobs = list.map { p -> async(Dispatchers.IO) { p to gate.withPermit { try { if (interval == "4h") { val h = Forex.series(p, "1h"); val bars = h.candles.groupBy { it.time / 14_400_000L }.values.mapNotNull { g -> val xs = g.sortedBy { it.time }; if (xs.size < 4) null else Candle(xs.first().time, xs.first().open, xs.maxOf { it.high }, xs.minOf { it.low }, xs.last().close, xs.sumOf { it.volume }) }.sortedBy { it.time }; Forex.Series(bars.takeLast(600), h.price, h.priceTime) } else Forex.series(p, interval) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } } }
                     for ((i, j) in jobs.withIndex()) {
                         val (p, s) = j.await()
                         scanStatus = "Asking ${panel.size} strategies about ${p.label} (${i + 1}/${list.size})"
