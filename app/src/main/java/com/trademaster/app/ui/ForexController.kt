@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -34,6 +35,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
     var pair by mutableStateOf("EURUSD"); private set
     var interval by mutableStateOf("1m"); private set
     var price by mutableStateOf(Double.NaN); private set
+    var tradePrices by mutableStateOf<Map<String, Double>>(emptyMap()); private set
     var dataNote by mutableStateOf(""); private set
     var account by mutableStateOf(TimedAccount()); private set
     var signals by mutableStateOf<List<FxSignal>>(emptyList()); private set
@@ -51,7 +53,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         refreshQuote()
     }
 
-    fun reset() { job?.cancel(); loaded = false; account = TimedAccount(); signals = emptyList(); scanning = false }
+    fun reset() { job?.cancel(); loaded = false; account = TimedAccount(); signals = emptyList(); tradePrices = emptyMap(); scanning = false }
 
     fun choosePair(p: String) { pair = p; price = Double.NaN; refreshQuote() }
     fun chooseInterval(i: String) { interval = i }
@@ -68,12 +70,27 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                 price = s.price
                 val last = s.candles.lastOrNull()
                 val age = if (last == null) Long.MAX_VALUE else System.currentTimeMillis() - last.time
-                dataNote = if (age > 10 * 60_000L) "Market looks closed (weekend or no new data). Last candle is ${age / 60_000} minutes old. IQ Option's weekend OTC prices are made by IQ Option and cannot be read here."
-                else "Data from Yahoo Finance. It can be 1 to 2 minutes behind and differs from IQ Option's own price."
+                dataNote = if (age > 10 * 60_000L) "Market looks closed. Last candle is ${age / 60_000} minutes old. Weekend OTC prices cannot be read here."
+                else "Data from Yahoo Finance. It can be 1 to 2 minutes behind and differs from broker prices."
             } catch (e: CancellationException) { throw e } catch (e: Exception) { dataNote = "Could not load the price. Check internet and try again." }
         }
     }
 
+    /** Refreshes each distinct pair that currently has an open practice trade. */
+    fun refreshOpenTradePrices() {
+        val pairs = account.trades.filter { it.status == TStatus.OPEN }.map { it.pair }.distinct()
+        if (pairs.isEmpty()) return
+        scope.launch {
+            val latest = coroutineScope {
+                pairs.map { code -> async(Dispatchers.IO) {
+                    val p = Forex.pairs.firstOrNull { it.code == code } ?: return@async code to null
+                    try { code to Forex.series(p, "1m").price } catch (e: CancellationException) { throw e } catch (_: Exception) { code to null }
+                } }.awaitAll()
+            }
+            val fresh = latest.mapNotNull { (code, value) -> value?.takeIf { it.isFinite() }?.let { code to it } }.toMap()
+            if (fresh.isNotEmpty()) tradePrices = tradePrices + fresh
+        }
+    }
     /** Opens a practice trade at the latest price. */
     fun trade(up: Boolean, stake: Double, expiryMin: Int): String? {
         if (price.isNaN()) return "Price is not loaded yet."
