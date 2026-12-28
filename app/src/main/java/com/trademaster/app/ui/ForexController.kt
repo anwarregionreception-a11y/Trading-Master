@@ -28,7 +28,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-class FxSignal(val pair: String, val up: Boolean, val agree: Int, val voters: Int, val price: Double, val interval: String, val found: Long, val stopLoss: Double, val takeProfit1: Double, val takeProfit2: Double)
+class FxSignal(val pair: String, val up: Boolean, val agree: Int, val voters: Int, val price: Double, val interval: String, val found: Long, val stopLoss: Double, val takeProfit1: Double, val takeProfit2: Double) {
+    /** Live strategy agreement only; this is not a calibrated win probability. */
+    val consensusPct: Int get() = (agree * 100.0 / voters.coerceAtLeast(1)).toInt()
+}
 
 /** Forex section: pair data, strategy-consensus signals for UP / DOWN, and practice time-based trades. */
 class ForexController(private val ctx: Context, private val scope: CoroutineScope, private val uid: () -> String) {
@@ -184,13 +187,14 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                 val gate = Semaphore(4)
                 val panel = Strategies.all
                 val step = when (interval) { "1m" -> 60_000L; "5m" -> 300_000L; "15m" -> 900_000L; "30m" -> 1_800_000L; "1h" -> 3_600_000L; else -> 14_400_000L }
-                var found = 0; var closedMarkets = 0
+                var found = 0; var closedMarkets = 0; var checked = 0
                 val out = ArrayList<FxSignal>()
                 coroutineScope {
                     val jobs = list.map { p -> async(Dispatchers.IO) { p to gate.withPermit { try { if (interval == "4h") { val h = Forex.series(p, "1h"); val bars = h.candles.groupBy { it.time / 14_400_000L }.values.mapNotNull { g -> val xs = g.sortedBy { it.time }; if (xs.size < 4) null else Candle(xs.first().time, xs.first().open, xs.maxOf { it.high }, xs.minOf { it.low }, xs.last().close, xs.sumOf { it.volume }) }.sortedBy { it.time }; Forex.Series(bars.takeLast(600), h.price, h.priceTime) } else Forex.series(p, interval) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } } }
                     for ((i, j) in jobs.withIndex()) {
                         val (p, s) = j.await()
-                        scanStatus = "Asking ${panel.size} strategies about ${p.label} (${i + 1}/${list.size})"
+                        checked++
+                        scanStatus = "Analyzing ${panel.size} strategies for ${p.label} (${checked}/${list.size})"
                         if (s == null || s.candles.size < 130) continue
                         if (System.currentTimeMillis() - s.candles.last().time > 3 * step + 600_000L) { closedMarkets++; continue }
                         val v = withContext(Dispatchers.Default) { Consensus.vote(s.candles, panel) } ?: continue
@@ -199,11 +203,16 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         val atr = v.atr.takeIf { it.isFinite() && it > 0.0 } ?: (v.price * 0.001); val risk = (atr * 1.5).coerceAtLeast(v.price * 0.0005); val reward1 = risk * 2.0; val reward2 = risk * 3.0; val buy = side == Side.BUY; out.add(FxSignal(p.code, buy, agree, v.voters, v.price, interval, System.currentTimeMillis(), if (buy) v.price - risk else v.price + risk, if (buy) v.price + reward1 else v.price - reward1, if (buy) v.price + reward2 else v.price - reward2)); found++
                     }
                 }
-                signals = out.sortedByDescending { it.agree * 100 / maxOf(1, it.voters) }
+                signals = out.sortedWith(
+                    compareByDescending<FxSignal> { it.consensusPct }
+                        .thenByDescending { it.voters }
+                        .thenByDescending { it.agree }
+                        .thenByDescending { it.found }
+                )
                 scanStatus = when {
-                    found > 0 -> "Done. $found signal(s)."
-                    closedMarkets == list.size -> "No fresh data: the forex market looks closed (weekend)."
-                    else -> "Done. No pair has enough strategies in agreement right now. That is a normal result."
+                    found > 0 -> "Scanned $checked/${list.size} pairs. Ranked $found fresh signal(s) by strategy consensus and voter coverage."
+                    closedMarkets == list.size -> "Scanned $checked/${list.size} pairs. No fresh data: the forex market looks closed (weekend)."
+                    else -> "Scanned $checked/${list.size} pairs. No pair has enough strategies in agreement right now. WAIT is safer than forcing a signal."
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { scanStatus = "Something went wrong. Try again." }
             scanning = false
