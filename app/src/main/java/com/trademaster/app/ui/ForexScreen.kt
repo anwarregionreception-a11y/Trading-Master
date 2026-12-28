@@ -50,9 +50,9 @@ private fun Cx(label: String, on: Boolean, color: Color = Hx.neon, modifier: Mod
 private fun px(v: Double) = if (v.isNaN()) "..." else if (v >= 20) String.format(Locale.US, "%.3f", v) else String.format(Locale.US, "%.5f", v)
 
 @Composable
-fun ForexScreen(vm: MainVM) {
+fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
     val fx = vm.forex
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(if (dayTrader) 1 else 0) }
     var query by remember { mutableStateOf("") }
     var stake by remember { mutableStateOf("10") }
     var expiry by remember { mutableStateOf(5) }
@@ -63,14 +63,15 @@ fun ForexScreen(vm: MainVM) {
     LaunchedEffect(Unit) { while (true) { delay(15_000); fx.tick(); fx.refreshQuote(); fx.refreshOpenTradePrices() } }
     val acc = fx.account
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
-        TopBar("> FOREX", "Currency pairs, time-based practice trades", onBack = { vm.back() })
+        TopBar(if (dayTrader) "> DAY TRADER" else "> FOREX", if (dayTrader) "Forex signals · 30M / 1H / 4H · demo and paper only" else "Currency pairs, time-based practice trades", onBack = { vm.back() })
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Cx("TRADE", tab == 0, Hx.neon, Modifier.weight(1f)) { tab = 0 }
+            if (!dayTrader) Cx("TRADE", tab == 0, Hx.neon, Modifier.weight(1f)) { tab = 0 }
             Cx("SIGNALS", tab == 1, Hx.amber, Modifier.weight(1f)) { tab = 1 }
             Cx("RECORD", tab == 2, Hx.cyan, Modifier.weight(1f)) { tab = 2 }
+            if (dayTrader) Cx("MT5 DEMO", tab == 3, Hx.cyan, Modifier.weight(1f)) { tab = 3 }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) {
-            if (tab != 2) {
+            if (tab != 2 && tab != 3) {
                 Panel(Modifier.fillMaxWidth()) {
                     Column {
                         OutlinedTextField(
@@ -160,9 +161,9 @@ fun ForexScreen(vm: MainVM) {
                 1 -> {
                     Panel(Modifier.fillMaxWidth()) {
                         Column {
-                            T("CANDLE SIZE (also the natural expiry of the signal)", Hx.dim, 10.sp)
+                            T(if (dayTrader) "SIGNAL TIMEFRAME" else "CANDLE SIZE (also the natural expiry of the signal)", Hx.dim, 10.sp)
                             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (i in listOf("1m", "5m", "15m")) Cx(i, fx.interval == i, Hx.cyan, Modifier.weight(1f)) { fx.chooseInterval(i) }
+                                for (i in (if (dayTrader) listOf("30m", "1h", "4h") else listOf("1m", "5m", "15m"))) Cx(i.uppercase(), fx.interval == i, Hx.cyan, Modifier.weight(1f)) { fx.chooseInterval(i) }
                             }
                             Spacer(Modifier.height(8.dp))
                             T("PAIRS TO SCAN", Hx.dim, 10.sp)
@@ -187,7 +188,11 @@ fun ForexScreen(vm: MainVM) {
                                     T("${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(s.pair) })
                                     T(if (s.up) "UP (CALL)" else "DOWN (PUT)", if (s.up) Hx.neon else Hx.red, 13.sp, bold = true)
                                 }
-                                T("${s.agree} of ${s.voters} strategies agree on ${s.interval}.  Price ${px(s.price)}.  Suggested expiry ${s.interval.removeSuffix("m")} min.", Hx.dim, 10.sp)
+                                T("${s.agree} of ${s.voters} strategies agree on ${s.interval.uppercase()}. Risk levels use 1.5× ATR; targets use 2R and 3R.", Hx.dim, 10.sp)
+                                T("ENTRY  ${px(s.price)}", Hx.text, 12.sp, bold = true)
+                                T("STOP LOSS  ${px(s.stopLoss)}", Hx.red, 11.sp, bold = true)
+                                T("TAKE PROFIT 1  ${px(s.takeProfit1)}", Hx.neon, 11.sp, bold = true)
+                                T("TAKE PROFIT 2  ${px(s.takeProfit2)}", Hx.neon, 11.sp, bold = true)
                                 Row(Modifier.padding(top = 6.dp)) {
                                     HxButton("OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
                                         fx.choosePair(s.pair); expiry = s.interval.removeSuffix("m").toIntOrNull() ?: 5
@@ -197,7 +202,19 @@ fun ForexScreen(vm: MainVM) {
                             }
                         }
                     }
-                    T("A signal means many strategies agree on the last few closed candles. It does not mean price will move that way. Strategies were built for any market and are not tuned for forex.", Hx.dim, 9.sp)
+                    T("Signals use the existing strategy panel on closed Forex candles. SL/TP are volatility-based estimates, not guaranteed levels. Public Yahoo Finance quotes may be delayed and may differ from your MT5 broker. Confirm prices in MT5 before paper testing.", Hx.dim, 9.sp)
+                }
+                3 -> {
+                    Panel(Modifier.fillMaxWidth()) {
+                        Column {
+                            T("MT5 DEMO ACCOUNT", Hx.cyan, 14.sp, bold = true)
+                            T("STATUS: NOT CONNECTED", Hx.amber, 12.sp, bold = true)
+                            T("1. Install the official MetaTrader 5 app. 2. Tap Manage Accounts / +. 3. Search your broker and choose Demo Account. 4. Register and keep the Login, Server and Investor password.", Hx.text, 11.sp)
+                            T("For read-only account sync, Trading Master needs a secure MT5 broker/server bridge. The MT5 Android app does not expose a direct in-app account API for another Android app. This screen does not collect your MT5 password and does not claim a connection.", Hx.dim, 10.sp)
+                            T("Never enter or share your MT5 master password here. Investor password is view-only; it cannot place trades.", Hx.amber, 10.sp, bold = true)
+                            T("Official MT5 Demo setup guide: metatrader5.com → Android Help → Demo Account Opening.", Hx.cyan, 10.sp)
+                        }
+                    }
                 }
                 else -> {
                     val done = acc.trades.filter { it.status != TStatus.OPEN }
