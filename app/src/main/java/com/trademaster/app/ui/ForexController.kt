@@ -235,9 +235,15 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
         val bodyRatio = kotlin.math.abs(last.close - last.open) / range
         if (last.close > last.open && bodyRatio >= 0.45) bull += 10.0
         if (last.close < last.open && bodyRatio >= 0.45) bear += 10.0
-        if (kotlin.math.abs(bull - bear) < 1.0) return null
-        val buy = bull > bear
-        val score = (50.0 + kotlin.math.abs(bull - bear) * 0.5).toInt().coerceIn(1, 100)
+        // Always rank a valid, fresh pair, including weak/neutral setups.
+        // Direction in a tie follows the short-term price slope; score 1 means very weak.
+        val buy = when {
+            bull > bear -> true
+            bear > bull -> false
+            closes[n] >= closes[n - 5] -> true
+            else -> false
+        }
+        val score = kotlin.math.abs(bull - bear).toInt().coerceIn(1, 100)
         return buy to score
     }
 
