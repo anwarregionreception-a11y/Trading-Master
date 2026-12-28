@@ -118,6 +118,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
 
     fun chooseTAsset(a: com.trademaster.app.data.QxAsset) { tAsset = a; tCandles = emptyList(); tPrice = Double.NaN; pollTerminal() }
     fun chooseTTf(tf: String) { tTf = tf; tCandles = emptyList(); pollTerminal() }
+    fun openTerminalAsset(a: com.trademaster.app.data.QxAsset, tf: String) { tAsset = a; tTf = tf; tCandles = emptyList(); tPrice = Double.NaN; pollTerminal() }
 
     /** Reloads the chart including the forming candle, then settles trades of this asset whose time is up at the latest price. */
     fun pollTerminal() {
