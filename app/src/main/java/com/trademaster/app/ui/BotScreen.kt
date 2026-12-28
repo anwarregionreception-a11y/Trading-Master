@@ -41,6 +41,7 @@ import com.trademaster.app.engine.TfMath
 import com.trademaster.app.engine.Verdict
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -310,13 +311,32 @@ private fun SignalCard(s: BotSignal, now: Long, fmt: SimpleDateFormat) {
 
 @Composable
 private fun HistoryBlock(history: List<BotRecord>, fmt: SimpleDateFormat) {
+    var period by remember { mutableStateOf(0) } // 0 today, 1 last 7 calendar days, 2 all time
+    val now = System.currentTimeMillis()
+    val start = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        if (period == 1) add(Calendar.DAY_OF_YEAR, -6)
+    }.timeInMillis
+    val shown = when (period) {
+        0 -> history.filter { it.generatedAt >= start && it.generatedAt <= now }
+        1 -> history.filter { it.generatedAt >= start && it.generatedAt <= now }
+        else -> history
+    }
     T("SIGNAL HISTORY AND PAPER RESULTS", Hx.cyan, 12.sp, bold = true)
     Spacer(Modifier.height(6.dp))
-    val done = history.filter { it.outcome != BotOutcome.OPEN }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        C3("TODAY", period == 0, Hx.neon, Modifier.weight(1f)) { period = 0 }
+        C3("7 DAYS", period == 1, Hx.cyan, Modifier.weight(1f)) { period = 1 }
+        C3("ALL TIME", period == 2, Hx.amber, Modifier.weight(1f)) { period = 2 }
+    }
+    Spacer(Modifier.height(6.dp))
+    val done = shown.filter { it.outcome != BotOutcome.OPEN }
     val good = done.count { it.outcome == BotOutcome.TP || it.outcome == BotOutcome.WIN_AT_EXPIRY }
     Panel(Modifier.fillMaxWidth()) {
         Column {
-            T("${history.size} signals given, ${done.size} finished, ${history.size - done.size} open", Hx.text, 12.sp, bold = true)
+            T("${shown.size} signals given, ${done.size} finished, ${shown.size - done.size} open", Hx.text, 12.sp, bold = true)
             if (done.isNotEmpty()) {
                 T("$good of ${done.size} finished signals ended in profit after costs (${done.count { it.outcome == BotOutcome.TP }} hit take-profit, ${done.count { it.outcome == BotOutcome.SL }} hit the stop).", Hx.text, 11.sp)
             }
@@ -326,7 +346,7 @@ private fun HistoryBlock(history: List<BotRecord>, fmt: SimpleDateFormat) {
     }
     Spacer(Modifier.height(8.dp))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (r in history.take(40)) {
+        for (r in shown.take(40)) {
             val (txt, col) = when (r.outcome) {
                 BotOutcome.OPEN -> "OPEN" to Hx.amber
                 BotOutcome.TP -> "TP HIT" to Hx.neon
