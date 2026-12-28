@@ -60,7 +60,7 @@ fun ForexScreen(vm: MainVM) {
     var note by remember { mutableStateOf<String?>(null) }
     val now by produceNow()
     LaunchedEffect(Unit) { fx.load() }
-    LaunchedEffect(Unit) { while (true) { delay(15_000); fx.tick(); fx.refreshQuote() } }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); fx.tick(); fx.refreshQuote(); fx.refreshOpenTradePrices() } }
     val acc = fx.account
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
         TopBar("> FOREX", "Currency pairs, time-based practice trades", onBack = { vm.back() })
@@ -136,12 +136,23 @@ fun ForexScreen(vm: MainVM) {
                         T("OPEN TRADES", Hx.cyan, 12.sp, bold = true)
                         for (t in open) {
                             val left = ((t.expiryTime - now) / 1000).coerceAtLeast(0)
+                            val live = fx.tradePrices[t.pair]
+                            val pip = if (t.pair.endsWith("JPY")) 0.01 else 0.0001
+                            val movePips = live?.let { (it - t.entry) / pip * if (t.up) 1.0 else -1.0 }
+                            val state = when { movePips == null -> "LOADING LIVE PRICE"; movePips > 0.05 -> "CURRENTLY IN PROFIT"; movePips < -0.05 -> "CURRENTLY IN LOSS"; else -> "NEAR BREAKEVEN" }
+                            val stateColor = when { movePips == null -> Hx.amber; movePips > 0.05 -> Hx.neon; movePips < -0.05 -> Hx.red; else -> Hx.amber }
                             Panel(Modifier.fillMaxWidth().padding(top = 5.dp)) {
-                                Row {
-                                    T("${Forex.pretty(t.pair)}  ${if (t.up) "UP" else "DOWN"}  $${t.stake}", if (t.up) Hx.neon else Hx.red, 12.sp, bold = true, modifier = Modifier.weight(1f))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    T(Forex.pretty(t.pair), Hx.text, 13.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(t.pair) })
                                     T(if (left > 0) String.format(Locale.US, "%d:%02d left", left / 60, left % 60) else "settling...", Hx.amber, 12.sp)
                                 }
-                                T("entry ${px(t.entry)}   payout ${t.payoutPct}%", Hx.dim, 10.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    T("${if (t.up) "UP / CALL" else "DOWN / PUT"}  ·  ${String.format(Locale.US, "%.2f", t.stake)}", if (t.up) Hx.neon else Hx.red, 10.sp, bold = true, modifier = Modifier.weight(1f))
+                                    T(state, stateColor, 10.sp, bold = true)
+                                }
+                                T("Entry ${px(t.entry)}   Now ${live?.let { px(it) } ?: "updating..."}", Hx.dim, 10.sp)
+                                T(if (movePips == null) "Live movement is loading..." else String.format(Locale.US, "Movement: %+.1f pips in your direction", movePips), stateColor, 11.sp, bold = true)
+                                T("Payout ${t.payoutPct}% · tap pair name to open its live chart", Hx.dim, 9.sp)
                             }
                         }
                     }
@@ -173,7 +184,7 @@ fun ForexScreen(vm: MainVM) {
                         Panel(Modifier.fillMaxWidth().padding(bottom = 6.dp), border = if (s.up) Hx.neon else Hx.red) {
                             Column {
                                 Row {
-                                    T("${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f))
+                                    T("${Forex.pretty(s.pair)}", Hx.text, 14.sp, bold = true, modifier = Modifier.weight(1f).clickable { vm.openForexChart(s.pair) })
                                     T(if (s.up) "UP (CALL)" else "DOWN (PUT)", if (s.up) Hx.neon else Hx.red, 13.sp, bold = true)
                                 }
                                 T("${s.agree} of ${s.voters} strategies agree on ${s.interval}.  Price ${px(s.price)}.  Suggested expiry ${s.interval.removeSuffix("m")} min.", Hx.dim, 10.sp)
