@@ -33,7 +33,7 @@ class FxSignal(val pair: String, val up: Boolean, val agree: Int, val voters: In
 /** Forex section: pair data, strategy-consensus signals for UP / DOWN, and practice time-based trades. */
 class ForexController(private val ctx: Context, private val scope: CoroutineScope, private val uid: () -> String) {
     var pair by mutableStateOf("EURUSD"); private set
-    var interval by mutableStateOf("30m"); private set
+    var interval by mutableStateOf("1m"); private set
     var price by mutableStateOf(Double.NaN); private set
     var tradePrices by mutableStateOf<Map<String, Double>>(emptyMap()); private set
     var dataNote by mutableStateOf(""); private set
@@ -183,7 +183,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                 val list = Forex.pairs.filter { it.group in group }
                 val gate = Semaphore(4)
                 val panel = Strategies.all
-                val step = when (interval) { "30m" -> 1_800_000L; "1h" -> 3_600_000L; else -> 14_400_000L }
+                val step = when (interval) { "1m" -> 60_000L; "5m" -> 300_000L; "15m" -> 900_000L; "30m" -> 1_800_000L; "1h" -> 3_600_000L; else -> 14_400_000L }
                 var found = 0; var closedMarkets = 0
                 val out = ArrayList<FxSignal>()
                 coroutineScope {
