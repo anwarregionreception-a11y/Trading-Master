@@ -110,6 +110,7 @@ private fun Root(vm: MainVM) {
             Screen.Patterns -> PatternsScreen(vm)
             Screen.Records -> RecordsScreen(vm)
             Screen.Forex -> ForexScreen(vm)
+            Screen.DayTrader -> ForexScreen(vm, dayTrader = true)
             Screen.Quotex -> QuotexScreen(vm)
             Screen.Terminal -> TerminalScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
