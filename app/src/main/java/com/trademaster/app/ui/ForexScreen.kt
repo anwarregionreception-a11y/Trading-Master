@@ -31,6 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import com.trademaster.app.alerts.ForexSignalStore
+import com.trademaster.app.alerts.FollowedForexSignal
+import com.trademaster.app.alerts.MonitorService
 import com.trademaster.app.data.Forex
 import com.trademaster.app.engine.TStatus
 import com.trademaster.app.engine.Timed
@@ -52,6 +57,13 @@ private fun px(v: Double) = if (v.isNaN()) "..." else if (v >= 20) String.format
 @Composable
 fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
     val fx = vm.forex
+    val context = LocalContext.current
+    var pendingFollow by remember { mutableStateOf<FxSignal?>(null) }
+    var followTp1 by remember { mutableStateOf(true) }
+    var followTp2 by remember { mutableStateOf(true) }
+    var followSl by remember { mutableStateOf(true) }
+    var autoEnabled by remember { mutableStateOf(ForexSignalStore.autoEnabled(context)) }
+    var trackedSignals by remember { mutableStateOf(ForexSignalStore.all(context)) }
     var tab by remember { mutableStateOf(if (dayTrader) 1 else 0) }
     var query by remember { mutableStateOf("") }
     var stake by remember { mutableStateOf("10") }
@@ -59,7 +71,16 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
     var groups by remember { mutableStateOf(setOf("Major", "Minor", "Exotic")) }
     var note by remember { mutableStateOf<String?>(null) }
     val now by produceNow()
-    LaunchedEffect(Unit) { fx.load(); if (dayTrader) fx.chooseInterval("30m") }
+    LaunchedEffect(Unit) {
+        fx.load()
+        if (dayTrader) fx.chooseInterval("30m")
+        MonitorService.sync(context)
+        while (true) {
+            delay(4_000)
+            trackedSignals = ForexSignalStore.all(context)
+            autoEnabled = ForexSignalStore.autoEnabled(context)
+        }
+    }
     LaunchedEffect(Unit) { while (true) { delay(15_000); fx.tick(); fx.refreshQuote(); fx.refreshOpenTradePrices() } }
     val acc = fx.account
     Column(Modifier.fillMaxSize().background(Hx.bg)) {
@@ -158,6 +179,23 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                     }
                 }
                 1 -> {
+                    if (dayTrader) {
+                        Panel(Modifier.fillMaxWidth(), border = if (autoEnabled) Hx.neon else Hx.line) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    T("AUTO ANALYSIS", Hx.cyan, 13.sp, bold = true, modifier = Modifier.weight(1f))
+                                    Cx(if (autoEnabled) "ON" else "OFF", autoEnabled, if (autoEnabled) Hx.neon else Hx.red) {
+                                        autoEnabled = !autoEnabled
+                                        ForexSignalStore.setAutoEnabled(context, autoEnabled)
+                                        MonitorService.sync(context)
+                                    }
+                                }
+                                T("Background scan every 5 minutes · all Forex pairs · 1H + 4H · alerts only at TMP score 90/100 or higher.", Hx.dim, 10.sp)
+                                T("Runs as a phone foreground service. Android battery controls or missing notification permission may delay alerts. Score is setup strength, not a 90% win chance.", Hx.amber, 9.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Panel(Modifier.fillMaxWidth()) {
                         Column {
                             T(if (dayTrader) "SIGNAL TIMEFRAME" else "CANDLE SIZE (also the natural expiry of the signal)", Hx.dim, 10.sp)
@@ -192,6 +230,15 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 T("STOP LOSS  ${px(s.stopLoss)}", Hx.red, 11.sp, bold = true)
                                 T("TAKE PROFIT 1  ${px(s.takeProfit1)}", Hx.neon, 11.sp, bold = true)
                                 T("TAKE PROFIT 2  ${px(s.takeProfit2)}", Hx.neon, 11.sp, bold = true)
+                                if (dayTrader) {
+                                    Row(Modifier.padding(top = 7.dp)) {
+                                        HxButton("FOLLOW SIGNAL", Hx.cyan) {
+                                            followTp1 = true; followTp2 = true; followSl = true
+                                            pendingFollow = s
+                                        }
+                                    }
+                                    T("Follow only tracks the levels you select. No order is sent to a broker.", Hx.dim, 9.sp)
+                                }
                                 if (!dayTrader) {
                                     Row(Modifier.padding(top = 6.dp)) {
                                         HxButton("OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
@@ -206,6 +253,29 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                     T("TMP = EMA 20/50/100 trend + RSI 14 + MACD momentum + 20-candle range structure + candle-body confirmation. Score is technical setup strength, NOT win probability. Yahoo Finance volume is not currently reliable in this feed, so volume is excluded rather than fabricated. SL = 1.5× ATR; TP1 = 2R; TP2 = 3R. Quotes may be delayed and differ from broker prices. Paper-test every result.", Hx.dim, 9.sp)
                 }
                 else -> {
+                    if (dayTrader) {
+                        val activeFollows = trackedSignals.filter { it.status == "ACTIVE" }
+                        val finishedFollows = trackedSignals.filter { it.status != "ACTIVE" }
+                        Panel(Modifier.fillMaxWidth()) {
+                            Column {
+                                T("FOLLOWED FOREX SIGNALS", Hx.cyan, 12.sp, bold = true)
+                                T("${activeFollows.size} active · ${finishedFollows.size} completed", Hx.dim, 10.sp)
+                                if (activeFollows.isEmpty()) T("No active followed signals. Open SIGNALS and tap FOLLOW SIGNAL.", Hx.dim, 10.sp)
+                                for (f in activeFollows.take(30)) {
+                                    Spacer(Modifier.height(6.dp))
+                                    T("${Forex.pretty(f.pair)} · ${f.interval.uppercase()} · ${if (f.up) "BUY" else "SELL"}", Hx.text, 11.sp, bold = true)
+                                    T("Entry ${px(f.entry)} · SL ${px(f.sl)} · TP1 ${px(f.tp1)} · TP2 ${px(f.tp2)}", Hx.dim, 9.sp)
+                                    T("Watching: ${listOfNotNull(if (f.watchTp1) "TP1" else null, if (f.watchTp2) "TP2" else null, if (f.watchSl) "SL" else null).joinToString(" / ")}", Hx.cyan, 9.sp)
+                                }
+                                for (f in finishedFollows.take(30)) {
+                                    Spacer(Modifier.height(6.dp))
+                                    T("${Forex.pretty(f.pair)} · ${f.interval.uppercase()} · ${if (f.up) "BUY" else "SELL"}", Hx.text, 11.sp, bold = true)
+                                    T("${f.status} · result quote ${px(f.resultPrice)}", if (f.status == "SL") Hx.red else if (f.status == "AMBIGUOUS") Hx.amber else Hx.neon, 10.sp, bold = true)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     val done = acc.trades.filter { it.status != TStatus.OPEN }
                     val wins = done.count { it.status == TStatus.WIN }; val losses = done.count { it.status == TStatus.LOSS }
                     val total = done.sumOf { it.pnl }
@@ -239,6 +309,34 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                 Hx.dim, 9.sp,
             )
             Spacer(Modifier.height(16.dp))
+        }
+        if (pendingFollow != null) {
+            val s = pendingFollow!!
+            Dialog(onDismissRequest = { pendingFollow = null }) {
+                Panel(Modifier.fillMaxWidth(), border = Hx.cyan) {
+                    Column {
+                        T("FOLLOW ${Forex.pretty(s.pair)} · ${s.interval.uppercase()}", Hx.cyan, 13.sp, bold = true)
+                        T("Choose which levels should end this tracker and create a Record entry.", Hx.dim, 10.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Cx(if (followTp1) "✓  TAKE PROFIT 1" else "□  TAKE PROFIT 1", followTp1, Hx.neon, Modifier.fillMaxWidth()) { followTp1 = !followTp1 }
+                        Spacer(Modifier.height(5.dp))
+                        Cx(if (followTp2) "✓  TAKE PROFIT 2" else "□  TAKE PROFIT 2", followTp2, Hx.neon, Modifier.fillMaxWidth()) { followTp2 = !followTp2 }
+                        Spacer(Modifier.height(5.dp))
+                        Cx(if (followSl) "✓  STOP LOSS" else "□  STOP LOSS", followSl, Hx.red, Modifier.fillMaxWidth()) { followSl = !followSl }
+                        T("Entry ${px(s.price)} · SL ${px(s.stopLoss)} · TP1 ${px(s.takeProfit1)} · TP2 ${px(s.takeProfit2)}", Hx.dim, 9.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HxButton("CANCEL", Hx.dim, modifier = Modifier.weight(1f)) { pendingFollow = null }
+                            HxButton("START FOLLOWING", Hx.cyan, modifier = Modifier.weight(1f), enabled = followTp1 || followTp2 || followSl) {
+                                val id = "${s.pair}_${s.interval}_${if (s.up) "BUY" else "SELL"}_${s.found}"
+                                ForexSignalStore.add(context, FollowedForexSignal(id, s.pair, s.up, s.interval, s.price, s.stopLoss, s.takeProfit1, s.takeProfit2, s.found, followTp1, followTp2, followSl))
+                                trackedSignals = ForexSignalStore.all(context)
+                                MonitorService.sync(context)
+                                pendingFollow = null
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -288,7 +288,7 @@ class ForexController(private val ctx: Context, private val scope: CoroutineScop
                         val atr = withContext(Dispatchers.Default) { atrFor(s.candles) }
                         val risk = (atr * 1.5).coerceAtLeast(entry * 0.0005)
                         val reward1 = risk * 2.0; val reward2 = risk * 3.0
-                        out.add(FxSignal(p.code, buy, score, 100, entry, interval, System.currentTimeMillis(),
+                        out.add(FxSignal(p.code, buy, score, 100, entry, interval, s.candles.last().time,
                             if (buy) entry - risk else entry + risk,
                             if (buy) entry + reward1 else entry - reward1,
                             if (buy) entry + reward2 else entry - reward2))
