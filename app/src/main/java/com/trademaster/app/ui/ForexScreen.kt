@@ -68,10 +68,9 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
             if (!dayTrader) Cx("TRADE", tab == 0, Hx.neon, Modifier.weight(1f)) { tab = 0 }
             Cx("SIGNALS", tab == 1, Hx.amber, Modifier.weight(1f)) { tab = 1 }
             Cx("RECORD", tab == 2, Hx.cyan, Modifier.weight(1f)) { tab = 2 }
-            if (dayTrader) Cx("MT5 DEMO", tab == 3, Hx.cyan, Modifier.weight(1f)) { tab = 3 }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) {
-            if (tab != 2 && tab != 3) {
+            if (tab != 2) {
                 Panel(Modifier.fillMaxWidth()) {
                     Column {
                         OutlinedTextField(
@@ -193,9 +192,9 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                                 T("STOP LOSS  ${px(s.stopLoss)}", Hx.red, 11.sp, bold = true)
                                 T("TAKE PROFIT 1  ${px(s.takeProfit1)}", Hx.neon, 11.sp, bold = true)
                                 T("TAKE PROFIT 2  ${px(s.takeProfit2)}", Hx.neon, 11.sp, bold = true)
-                                Row(Modifier.padding(top = 6.dp)) {
-                                    HxButton(if (dayTrader) "MT5 DEMO SETUP" else "OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
-                                        if (dayTrader) tab = 3 else {
+                                if (!dayTrader) {
+                                    Row(Modifier.padding(top = 6.dp)) {
+                                        HxButton("OPEN PRACTICE TRADE", if (s.up) Hx.neon else Hx.red) {
                                             fx.choosePair(s.pair); expiry = s.interval.removeSuffix("m").toIntOrNull() ?: 5
                                             tab = 0
                                         }
@@ -205,18 +204,6 @@ fun ForexScreen(vm: MainVM, dayTrader: Boolean = false) {
                         }
                     }
                     T("TMP = EMA 20/50/100 trend + RSI 14 + MACD momentum + 20-candle range structure + candle-body confirmation. Score is technical setup strength, NOT win probability. Yahoo Finance volume is not currently reliable in this feed, so volume is excluded rather than fabricated. SL = 1.5× ATR; TP1 = 2R; TP2 = 3R. Quotes may be delayed and differ from broker prices. Paper-test every result.", Hx.dim, 9.sp)
-                }
-                3 -> {
-                    Panel(Modifier.fillMaxWidth()) {
-                        Column {
-                            T("MT5 DEMO ACCOUNT", Hx.cyan, 14.sp, bold = true)
-                            T("STATUS: NOT CONNECTED", Hx.amber, 12.sp, bold = true)
-                            T("1. Install the official MetaTrader 5 app. 2. Tap Manage Accounts / +. 3. Search your broker and choose Demo Account. 4. Register and keep the Login, Server and Investor password.", Hx.text, 11.sp)
-                            T("For read-only account sync, Trading Master needs a secure MT5 broker/server bridge. The MT5 Android app does not expose a direct in-app account API for another Android app. This screen does not collect your MT5 password and does not claim a connection.", Hx.dim, 10.sp)
-                            T("Never enter or share your MT5 master password here. Investor password is view-only; it cannot place trades.", Hx.amber, 10.sp, bold = true)
-                            T("Official MT5 Demo setup guide: metatrader5.com → Android Help → Demo Account Opening.", Hx.cyan, 10.sp)
-                        }
-                    }
                 }
                 else -> {
                     val done = acc.trades.filter { it.status != TStatus.OPEN }
