@@ -123,7 +123,8 @@ class MonitorService : Service() {
             else "Selected $status level reached. Current quote: ${fmtPrice(s.price)}."
         deliver(AlertEvent(f.pair, "FOREX FOLLOW · $status", "${f.pair} ${f.interval.uppercase()} $side · $detail This is a paper signal tracker, not a trade.", status))
     }
-\n    private fun deliver(e: AlertEvent) {
+
+    private fun deliver(e: AlertEvent) {
         AlertBus.emit(e)
         if (!AlertBus.foreground) Notifier.alert(this, e)
     }
