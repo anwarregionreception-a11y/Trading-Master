@@ -5,6 +5,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 data class SniperSettings(
     val goldEnabled: Boolean = true,
     val asianSessionEnabled: Boolean = true,
+    val newsPaused: Boolean = false,
     val maxSignalsPerDay: Int = 10,
     val timezone: String = "Asia/Karachi",
 )
@@ -17,6 +18,7 @@ object SniperSettingsStore {
         return SniperSettings(
             goldEnabled = doc.getBoolean("gold_enabled") ?: true,
             asianSessionEnabled = doc.getBoolean("asian_session_enabled") ?: true,
+            newsPaused = doc.getBoolean("news_paused") ?: false,
             maxSignalsPerDay = (doc.getLong("max_signals_per_day") ?: 10L).toInt().coerceIn(1, 10),
             timezone = doc.getString("timezone") ?: "Asia/Karachi",
         )
@@ -26,7 +28,8 @@ object SniperSettingsStore {
         db.collection("sniper_settings").document(uid).set(
             mapOf(
                 "gold_enabled" to settings.goldEnabled,
-                "asian_session_enabled" to settings.asianSessionEnabled,
+                "asian_session_enabled" to true,
+                "news_paused" to settings.newsPaused,
                 "max_signals_per_day" to settings.maxSignalsPerDay.coerceIn(1, 10),
                 "timezone" to "Asia/Karachi",
                 "updated_at" to com.google.firebase.Timestamp.now(),
