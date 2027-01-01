@@ -30,11 +30,22 @@ let skippedInactive = 0;
 let skippedLimit = 0;
 let pushSent = 0;
 let pushFailed = 0;
+let tp1Hits = 0;
+let tp2Hits = 0;
+let stopHits = 0;
+let ambiguousBars = 0;
 
 if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
   const settingsSnapshot = await db.collection("sniper_settings").get();
   const karachiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
   const dayStart = Timestamp.fromDate(new Date(karachiDay + "T00:00:00+05:00"));
+  const latestBars = new Map();
+  for (const item of (scan.diagnostics ?? [])) {
+    for (const timeframe of ["5m", "10m", "15m"]) {
+      const bar = item.latestCandles?.[timeframe];
+      if (bar && Number.isFinite(bar.time)) latestBars.set(item.symbol + "|" + timeframe, bar);
+    }
+  }
 
   for (const settingDoc of settingsSnapshot.docs) {
     const uid = settingDoc.id;
@@ -57,6 +68,47 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
     });
     let count = todayDocs.length;
     const existingIds = new Set(existing.docs.map(d => d.id));
+
+    // Update outcomes using only a newer, closed candle from the same timeframe.
+    for (const doc of existing.docs) {
+      const old = doc.data();
+      if (!["OPEN", "TP1_HIT"].includes(old.status)) continue;
+      const bar = latestBars.get(old.pair + "|" + old.timeframe);
+      if (!bar || !Number.isFinite(bar.high) || !Number.isFinite(bar.low)) continue;
+      const signalTime = Date.parse(old.candleTimeUtc ?? "");
+      const checkedTime = Date.parse(old.last_checked_candle_utc ?? old.candleTimeUtc ?? "");
+      if (!Number.isFinite(signalTime) || bar.time <= signalTime || bar.time <= checkedTime) continue;
+      const buy = old.direction === "BUY";
+      const hitSl = buy ? bar.low <= old.stopLoss : bar.high >= old.stopLoss;
+      const hitTp1 = buy ? bar.high >= old.tp1 : bar.low <= old.tp1;
+      const hitTp2 = buy ? bar.high >= old.tp2 : bar.low <= old.tp2;
+      let status = old.status;
+      const update = { last_checked_candle_utc: new Date(bar.time).toISOString(), updated_at: FieldValue.serverTimestamp() };
+      if (hitSl && (hitTp1 || hitTp2)) {
+        status = "AMBIGUOUS_BAR";
+        update.closed_at = FieldValue.serverTimestamp();
+        update.outcome_note = "Stop and target were both inside the same candle range; outcome not assumed.";
+        ambiguousBars++;
+      } else if (hitSl) {
+        status = old.status === "TP1_HIT" ? "SL_AFTER_TP1" : "SL_HIT";
+        update.closed_at = FieldValue.serverTimestamp();
+        update.exit_price = old.stopLoss;
+        stopHits++;
+      } else if (hitTp2) {
+        status = "TP2_HIT";
+        update.closed_at = FieldValue.serverTimestamp();
+        update.exit_price = old.tp2;
+        tp2Hits++;
+      } else if (hitTp1 && old.status === "OPEN") {
+        status = "TP1_HIT";
+        update.tp1_hit_at = FieldValue.serverTimestamp();
+        tp1Hits++;
+      }
+      if (status !== old.status || update.last_checked_candle_utc) {
+        update.status = status;
+        await doc.ref.update(update);
+      }
+    }
     const createdForUser = [];
 
     for (const signal of signals) {
@@ -108,7 +160,7 @@ await db.collection("sniper_scan_log").doc(docId).set({
   signalGeneration: scan?.signalGeneration ?? "DISABLED",
   paperTradingOnly: true,
   realOrders: false,
-  pushNotifications: false,
+  pushNotifications: pushSent > 0,
   generatedAtUtc: diagnostics.generatedAtUtc,
   uploadedAt: FieldValue.serverTimestamp(),
   symbolsChecked: scan?.symbolsChecked ?? diagnostics.symbolsChecked,
@@ -122,8 +174,12 @@ await db.collection("sniper_scan_log").doc(docId).set({
   skippedDailyLimit: skippedLimit,
   pushSent,
   pushFailed,
+  tp1Hits,
+  tp2Hits,
+  stopHits,
+  ambiguousBars,
   provider: scan?.provider ?? "Yahoo Finance (unofficial diagnostics only)",
   diagnostics: diagnostics.results,
   scanDiagnostics: scan?.diagnostics ?? []
 });
-console.log(`Saved Sniper scan log ${docId}; candidate signals=${signals.length}; published=${published}; inactive skipped=${skippedInactive}; daily-limit skipped=${skippedLimit}.`);
+console.log(`Saved Sniper scan log ${docId}; candidate signals=${signals.length}; published=${published}; inactive/news-paused skipped=${skippedInactive}; daily-limit skipped=${skippedLimit}; TP1=${tp1Hits}; TP2=${tp2Hits}; SL=${stopHits}; ambiguous=${ambiguousBars}; push=${pushSent}/${pushFailed}.`);
