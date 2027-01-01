@@ -1,6 +1,12 @@
 name: Sniper Market Data Diagnostics
 
 on:
+  push:
+    branches:
+      - feature/professional-signal-engine
+    paths:
+      - 'scripts/sniper/**'
+      - '.github/workflows/sniper-market-diagnostics.yml'
   workflow_dispatch:
   schedule:
     - cron: "*/15 * * * 1-5"
