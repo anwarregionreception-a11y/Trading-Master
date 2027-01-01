@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,9 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trademaster.app.data.SniperSettings
@@ -55,53 +49,24 @@ fun SniperSettingsScreen(vm: MainVM) {
         }
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Hx.neon, unfocusedBorderColor = Hx.line,
-        focusedTextColor = Hx.text, unfocusedTextColor = Hx.text,
-        focusedLabelColor = Hx.neon, unfocusedLabelColor = Hx.dim, cursorColor = Hx.neon,
-    )
-
     Column(Modifier.fillMaxSize().background(Hx.bg).padding(14.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             T("<", Hx.neon, 22.sp, bold = true, modifier = Modifier.clickable { vm.back() }.padding(end = 12.dp))
             Column {
                 T("> SNIPER TRADING", Hx.neon, 19.sp, bold = true)
-                T("PHASE 1 • PRIVATE SETTINGS", Hx.dim, 10.sp)
+                T("PRIVATE SCAN SETTINGS", Hx.dim, 10.sp)
             }
         }
         Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Panel(Modifier.fillMaxWidth(), border = Hx.amber) {
                 Column {
-                    T("DEMO MODE", Hx.amber, 13.sp, bold = true)
-                    T(if (settings.apiKey.isBlank()) "Market-data key not configured. Existing Yahoo Finance source remains selected; background worker is not active yet." else "A key is saved. Backend activation and validation are still pending.", Hx.dim, 10.sp)
+                    T("DEMO MODE • PAPER TRADING ONLY", Hx.amber, 13.sp, bold = true)
+                    T("Background scanner is not active yet. No real orders are placed.", Hx.dim, 10.sp)
                 }
             }
             if (loading) {
                 T("Loading your private settings…", Hx.dim, 12.sp)
             } else {
-                T("MARKET DATA API KEY", Hx.cyan, 11.sp, bold = true)
-                OutlinedTextField(
-                    value = settings.apiKey, onValueChange = { settings = settings.copy(apiKey = it) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { T("Optional API key (not active yet)", Hx.dim, 11.sp) },
-                    textStyle = TextStyle(fontFamily = Mono, fontSize = 13.sp),
-                    visualTransformation = PasswordVisualTransformation(), colors = fieldColors,
-                )
-                T("TELEGRAM NOTIFICATIONS", Hx.cyan, 11.sp, bold = true)
-                OutlinedTextField(
-                    value = settings.telegramToken, onValueChange = { settings = settings.copy(telegramToken = it) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { T("Telegram Bot Token", Hx.dim, 11.sp) },
-                    textStyle = TextStyle(fontFamily = Mono, fontSize = 13.sp),
-                    visualTransformation = PasswordVisualTransformation(), colors = fieldColors,
-                )
-                OutlinedTextField(
-                    value = settings.telegramChatId, onValueChange = { settings = settings.copy(telegramChatId = it) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { T("Telegram Chat ID", Hx.dim, 11.sp) },
-                    textStyle = TextStyle(fontFamily = Mono, fontSize = 13.sp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors,
-                )
                 T("SCAN DEFAULTS", Hx.cyan, 11.sp, bold = true)
                 SettingToggle("XAU/USD GOLD", settings.goldEnabled) { settings = settings.copy(goldEnabled = it) }
                 SettingToggle("ASIAN SESSION FILTER", settings.asianSessionEnabled) { settings = settings.copy(asianSessionEnabled = it) }
