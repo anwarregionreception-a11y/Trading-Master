@@ -19,6 +19,10 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if owner() || (request.auth != null && request.auth.uid == uid);
       allow write: if owner();
+
+      match /fcm_tokens/{tokenId} {
+        allow read, create, update, delete: if request.auth != null && request.auth.uid == uid && active();
+      }
     }
 
     match /signals/{id} {
