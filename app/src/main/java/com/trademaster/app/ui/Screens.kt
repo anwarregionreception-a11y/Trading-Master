@@ -131,7 +131,7 @@ fun MarketScreen(vm: MainVM) {
                     T("TRADE SMART  •  GROW WISE", Hx.cyan, 10.sp, bold = true)
                 }
                 Box(Modifier.clickable { vm.open(Screen.Alerts) }.padding(9.dp)) {
-                    T("♧", Hx.text, 25.sp, bold = true)
+                    T("🔔", Hx.text, 22.sp, bold = true)
                     if (alerts > 0) Box(Modifier.align(Alignment.TopEnd).background(Hx.red, RoundedCornerShape(20.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
                         T(if (alerts > 9) "9+" else alerts.toString(), Color.White, 9.sp, bold = true)
                     }
