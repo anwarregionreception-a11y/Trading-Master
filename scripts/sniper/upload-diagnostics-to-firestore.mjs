@@ -42,8 +42,8 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
   const latestBars = new Map();
   for (const item of (scan.diagnostics ?? [])) {
     for (const timeframe of ["5m", "10m", "15m"]) {
-      const bar = item.latestCandles?.[timeframe];
-      if (bar && Number.isFinite(bar.time)) latestBars.set(item.symbol + "|" + timeframe, bar);
+      const bars = item.latestCandles?.[timeframe];
+      if (Array.isArray(bars)) latestBars.set(item.symbol + "|" + timeframe, bars.filter(bar => Number.isFinite(bar.time)).sort((a, b) => a.time - b.time));
     }
   }
 
@@ -73,38 +73,47 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
     for (const doc of existing.docs) {
       const old = doc.data();
       if (!["OPEN", "TP1_HIT"].includes(old.status)) continue;
-      const bar = latestBars.get(old.pair + "|" + old.timeframe);
-      if (!bar || !Number.isFinite(bar.high) || !Number.isFinite(bar.low)) continue;
+      const bars = latestBars.get(old.pair + "|" + old.timeframe) ?? [];
+      if (!bars.length) continue;
       const signalTime = Date.parse(old.candleTimeUtc ?? "");
-      const checkedTime = Date.parse(old.last_checked_candle_utc ?? old.candleTimeUtc ?? "");
-      if (!Number.isFinite(signalTime) || bar.time <= signalTime || bar.time <= checkedTime) continue;
-      const buy = old.direction === "BUY";
-      const hitSl = buy ? bar.low <= old.stopLoss : bar.high >= old.stopLoss;
-      const hitTp1 = buy ? bar.high >= old.tp1 : bar.low <= old.tp1;
-      const hitTp2 = buy ? bar.high >= old.tp2 : bar.low <= old.tp2;
+      let checkedTime = Date.parse(old.last_checked_candle_utc ?? old.candleTimeUtc ?? "");
+      if (!Number.isFinite(signalTime)) continue;
       let status = old.status;
-      const update = { last_checked_candle_utc: new Date(bar.time).toISOString(), updated_at: FieldValue.serverTimestamp() };
-      if (hitSl && (hitTp1 || hitTp2)) {
-        status = "AMBIGUOUS_BAR";
-        update.closed_at = FieldValue.serverTimestamp();
-        update.outcome_note = "Stop and target were both inside the same candle range; outcome not assumed.";
-        ambiguousBars++;
-      } else if (hitSl) {
-        status = old.status === "TP1_HIT" ? "SL_AFTER_TP1" : "SL_HIT";
-        update.closed_at = FieldValue.serverTimestamp();
-        update.exit_price = old.stopLoss;
-        stopHits++;
-      } else if (hitTp2) {
-        status = "TP2_HIT";
-        update.closed_at = FieldValue.serverTimestamp();
-        update.exit_price = old.tp2;
-        tp2Hits++;
-      } else if (hitTp1 && old.status === "OPEN") {
-        status = "TP1_HIT";
-        update.tp1_hit_at = FieldValue.serverTimestamp();
-        tp1Hits++;
+      const update = { updated_at: FieldValue.serverTimestamp() };
+      for (const bar of bars) {
+        if (bar.time <= signalTime || bar.time <= checkedTime) continue;
+        if (!Number.isFinite(bar.high) || !Number.isFinite(bar.low)) continue;
+        const buy = old.direction === "BUY";
+        const hitSl = buy ? bar.low <= old.stopLoss : bar.high >= old.stopLoss;
+        const hitTp1 = buy ? bar.high >= old.tp1 : bar.low <= old.tp1;
+        const hitTp2 = buy ? bar.high >= old.tp2 : bar.low <= old.tp2;
+        checkedTime = bar.time;
+        update.last_checked_candle_utc = new Date(bar.time).toISOString();
+        if (hitSl && (hitTp1 || hitTp2)) {
+          status = "AMBIGUOUS_BAR";
+          update.closed_at = FieldValue.serverTimestamp();
+          update.outcome_note = "Stop and target were both inside the same candle range; outcome not assumed.";
+          ambiguousBars++;
+          break;
+        } else if (hitSl) {
+          status = status === "TP1_HIT" ? "SL_AFTER_TP1" : "SL_HIT";
+          update.closed_at = FieldValue.serverTimestamp();
+          update.exit_price = old.stopLoss;
+          stopHits++;
+          break;
+        } else if (hitTp2) {
+          status = "TP2_HIT";
+          update.closed_at = FieldValue.serverTimestamp();
+          update.exit_price = old.tp2;
+          tp2Hits++;
+          break;
+        } else if (hitTp1 && status === "OPEN") {
+          status = "TP1_HIT";
+          update.tp1_hit_at = FieldValue.serverTimestamp();
+          tp1Hits++;
+        }
       }
-      if (status !== old.status || update.last_checked_candle_utc) {
+      if (update.last_checked_candle_utc) {
         update.status = status;
         await doc.ref.update(update);
       }
