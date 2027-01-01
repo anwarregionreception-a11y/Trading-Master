@@ -46,14 +46,29 @@ jobs:
           if (!response.ok || data.status === "error" || data.code) {
             throw new Error("Twelve Data rejected the API key or request: " + String(data.message ?? data.code ?? response.status).slice(0, 180));
           }
-          console.log(JSON.stringify({
+          const usage = {
             apiKey: "VALID",
             plan: data.plan_category ?? "not reported",
             currentUsage: data.current_usage ?? null,
             perMinuteLimit: data.plan_limit ?? null,
             dailyUsage: data.daily_usage ?? null,
             dailyLimit: data.plan_daily_limit ?? null
-          }, null, 2));
+          };
+          async function checkSymbol(symbol) {
+            const request = new URL("https://api.twelvedata.com/time_series");
+            request.searchParams.set("symbol", symbol);
+            request.searchParams.set("interval", "5min");
+            request.searchParams.set("outputsize", "1");
+            request.searchParams.set("apikey", key);
+            const response = await fetch(request, { signal: AbortSignal.timeout(15000) });
+            const result = await response.json();
+            const ok = response.ok && Array.isArray(result.values) && result.values.length > 0;
+            return { symbol, status: ok ? "DATA_ACCESS_OK" : "NO_DATA_OR_PLAN_ACCESS", message: ok ? undefined : String(result.message ?? result.code ?? response.status).slice(0, 160) };
+          }
+          const forex = await checkSymbol("EUR/USD");
+          const gold = await checkSymbol("XAU/USD");
+          console.log(JSON.stringify({ ...usage, forex, gold }, null, 2));
+          if (forex.status !== "DATA_ACCESS_OK") throw new Error("Twelve Data key is valid, but EUR/USD time-series access failed.");
           NODE
 
       - name: Test strict Sniper signal engine
