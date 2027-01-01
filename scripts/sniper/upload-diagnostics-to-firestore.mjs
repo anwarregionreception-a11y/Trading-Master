@@ -28,6 +28,7 @@ const signals = scan?.signals ?? [];
 let published = 0;
 let skippedInactive = 0;
 let skippedLimit = 0;
+let skippedNewsPaused = 0;
 let pushSent = 0;
 let pushFailed = 0;
 let tp1Hits = 0;
@@ -35,7 +36,7 @@ let tp2Hits = 0;
 let stopHits = 0;
 let ambiguousBars = 0;
 
-if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
+if (scan?.stage === "SNIPER_SIGNAL_SCAN") {
   const settingsSnapshot = await db.collection("sniper_settings").get();
   const karachiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
   const dayStart = Timestamp.fromDate(new Date(karachiDay + "T00:00:00+05:00"));
@@ -59,7 +60,6 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
       continue;
     }
 
-    if (settings.news_paused === true) { skippedInactive++; continue; }
     const cap = Math.max(1, Math.min(10, Number(settings.max_signals_per_day ?? 10)));
     const existing = await db.collection("sniper_signals").where("user_id", "==", uid).get();
     const todayDocs = existing.docs.filter(d => {
@@ -119,6 +119,7 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
       }
     }
     const createdForUser = [];
+    if (settings.news_paused === true) { skippedNewsPaused++; continue; }
 
     for (const signal of signals) {
       if (signal.pair === "XAU/USD" && settings.gold_enabled === false) continue;
@@ -181,6 +182,7 @@ await db.collection("sniper_scan_log").doc(docId).set({
   signalsPublished: published,
   skippedInactiveUsers: skippedInactive,
   skippedDailyLimit: skippedLimit,
+  skippedNewsPaused,
   pushSent,
   pushFailed,
   tp1Hits,
@@ -191,4 +193,4 @@ await db.collection("sniper_scan_log").doc(docId).set({
   diagnostics: diagnostics.results,
   scanDiagnostics: scan?.diagnostics ?? []
 });
-console.log(`Saved Sniper scan log ${docId}; candidate signals=${signals.length}; published=${published}; inactive/news-paused skipped=${skippedInactive}; daily-limit skipped=${skippedLimit}; TP1=${tp1Hits}; TP2=${tp2Hits}; SL=${stopHits}; ambiguous=${ambiguousBars}; push=${pushSent}/${pushFailed}.`);
+console.log(`Saved Sniper scan log ${docId}; candidate signals=${signals.length}; published=${published}; inactive skipped=${skippedInactive}; news-paused skipped=${skippedNewsPaused}; daily-limit skipped=${skippedLimit}; TP1=${tp1Hits}; TP2=${tp2Hits}; SL=${stopHits}; ambiguous=${ambiguousBars}; push=${pushSent}/${pushFailed}.`);
