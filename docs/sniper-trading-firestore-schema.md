@@ -19,13 +19,13 @@ Signal IDs are deterministic for user/pair/timeframe/candle/direction, preventin
 ## `sniper_scan_log/{log_id}`
 Server-written diagnostic report, provider status, candidate count, published count, and scan diagnostics. Owner-only client read.
 
-## Server credentials
+## Push tokens\n\nAndroid registers a token at `users/{uid}/fcm_tokens/{token_hash}`. The user can read/write only their own token documents. Firebase Admin sends messages to these tokens after a new signal is created.\n\n## Server credentials
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: GitHub Actions secret for Firebase Admin writes.
 - `TWELVEDATA_API_KEY`: GitHub Actions secret for market data.
 Never commit either credential or paste it into chat.
 
 ## Safety
 - Paper trading only; no MT5/ broker integration and no real order execution.
-- Push notifications are not enabled yet; the dashboard reads Firestore when opened/refreshed.
+- FCM tokens are stored under `users/{uid}/fcm_tokens`; server sends push notifications for newly published signals. Android 13+ notification permission is required.
 - Yahoo Finance remains diagnostic-only. Sniper candidates require fresh Twelve Data 5m candles and complete 10m/15m aggregation.
 - GitHub scheduled Actions are best-effort, not a guaranteed low-latency trading service.
