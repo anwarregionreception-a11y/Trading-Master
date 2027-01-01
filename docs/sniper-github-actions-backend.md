@@ -17,7 +17,7 @@
 Do not put the API key in Kotlin source, Firestore client settings, or a public file. The scan deliberately writes a WAITING_FOR_PROVIDER_KEY report and publishes no signals when the key is absent.
 
 ## Data plan / usage
-The configured scan requests 20 symbols every 15 minutes: approximately 1,920 symbol-credits per day at one credit per time-series symbol. Twelve Data Basic is limited to 800 API credits/day and 8/minute, so it cannot sustain the full configured schedule. A paid plan with enough per-minute credits and no daily cap is required for this cadence. Twelve Data's individual plans are for personal/internal use; if market data is displayed to external app users, confirm and obtain the required commercial redistribution licence before enabling that distribution.
+The configured scan is scheduled every 15 minutes but only runs inside the enabled 05:00–14:00 Asia/Karachi window: up to 36 scans × 20 symbols = approximately 720 symbol-credits per weekday at one credit per time-series symbol. Twelve Data Basic allows 800 API credits/day and 8/minute, so the quota may cover this limited session if all requested instruments are included; the runner paces requests conservatively. Basic lists real-time forex but not commodity market data, so XAU/USD access may require a Grow plan or eligible commodity access. Confirm XAU/USD availability on the account before treating Gold as active. Twelve Data's individual plans are for personal/internal use; if market data is displayed to external app users, confirm and obtain the required commercial redistribution licence before enabling that distribution.
 
 ## Firestore
 - `sniper_settings/{uid}`: per-user settings.
