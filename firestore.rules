@@ -26,6 +26,24 @@ service cloud.firestore {
       allow write: if owner();
     }
 
+    // Each active account can read and update only its own Sniper settings.
+    // Background workers use a server-side Firebase Admin credential and bypass client rules.
+    match /sniper_settings/{uid} {
+      allow read, create, update: if request.auth != null && request.auth.uid == uid && active();
+      allow delete: if false;
+    }
+
+    // Sniper signals and scan logs are server-written only. Active users can read their own data.
+    match /sniper_signals/{id} {
+      allow read: if owner() || (active() && resource.data.user_id == request.auth.uid);
+      allow write: if owner();
+    }
+
+    match /sniper_scan_log/{id} {
+      allow read: if owner();
+      allow write: if owner();
+    }
+
     match /paper/{uid}/{doc=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid && active();
     }
