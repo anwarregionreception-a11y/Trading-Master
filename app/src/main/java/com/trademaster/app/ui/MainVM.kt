@@ -69,6 +69,7 @@ sealed interface Screen {
     data object Quotex : Screen
     data object Terminal : Screen
     data object StrategyList : Screen
+    data object SniperSettings : Screen
     data class CoinList(val strategyId: Int) : Screen
     data class Chart(val strategyId: Int, val symbol: String) : Screen
 }
@@ -264,6 +265,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
             is Screen.CoinList -> open(Screen.StrategyList)
             Screen.StrategyList -> open(Screen.Hub)
+            Screen.SniperSettings -> open(Screen.Hub)
             else -> {}
         }
     }
