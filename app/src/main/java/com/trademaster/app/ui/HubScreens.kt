@@ -116,6 +116,8 @@ fun HubScreen(vm: MainVM) {
             Spacer(Modifier.height(10.dp))
             Tile("MAI", "Modern AI Signal", "Adaptive family-weighted signals for Crypto + Forex. Explains market regime, confluence and risk. Paper mode only.", Hx.cyan, Modifier.fillMaxWidth()) { vm.open(Screen.ModernAiSignal) }
             Spacer(Modifier.height(10.dp))
+            Tile("SN", "SNIPER TRADING", "Strict 5/5 Forex signals • Near Miss is NO TRADE • background scan settings", Hx.amber, Modifier.fillMaxWidth()) { vm.open(Screen.SniperSettings) }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("CH", "Charts & Signals", "70 strategies, live chart, TP/SL record", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.StrategyList) }
                 Tile("MA", "Market Analysis", "Trend, candles, RSI, MACD on 1m / 5m / 15m + 1h", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.Analysis) }
