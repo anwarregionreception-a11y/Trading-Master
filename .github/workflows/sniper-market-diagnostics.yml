@@ -1,0 +1,38 @@
+name: Sniper Market Data Diagnostics
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sniper-market-diagnostics
+  cancel-in-progress: true
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run safe market-data diagnostics
+        run: node scripts/sniper/market-diagnostics.mjs
+
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sniper-market-diagnostics
+          path: sniper-market-diagnostics.json
+          if-no-files-found: warn
+          retention-days: 7
