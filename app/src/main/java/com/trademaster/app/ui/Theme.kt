@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object Hx {
-    val bg = Color(0xFF030806)
-    val panel = Color(0xFF0A1511)
-    val line = Color(0xFF14382A)
+    val bg = Color(0xFF04101D)
+    val panel = Color(0xFF071B2B)
+    val line = Color(0xFF174766)
     val neon = Color(0xFF00FF9C)
     val cyan = Color(0xFF00E5FF)
     val red = Color(0xFFFF2E63)
