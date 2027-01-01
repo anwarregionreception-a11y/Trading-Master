@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 
 const secret = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 if (!secret) {
@@ -27,6 +28,8 @@ const signals = scan?.signals ?? [];
 let published = 0;
 let skippedInactive = 0;
 let skippedLimit = 0;
+let pushSent = 0;
+let pushFailed = 0;
 
 if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
   const settingsSnapshot = await db.collection("sniper_settings").get();
@@ -54,6 +57,7 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
     });
     let count = todayDocs.length;
     const existingIds = new Set(existing.docs.map(d => d.id));
+    const createdForUser = [];
 
     for (const signal of signals) {
       if (signal.pair === "XAU/USD" && settings.gold_enabled === false) continue;
@@ -74,6 +78,27 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
       existingIds.add(id);
       count++;
       published++;
+      createdForUser.push({ ...signal, id });
+    }
+
+    if (createdForUser.length) {
+      const tokenSnapshot = await db.collection("users").doc(uid).collection("fcm_tokens").get();
+      const tokens = tokenSnapshot.docs.map(d => d.get("token")).filter(t => typeof t === "string" && t.length > 20);
+      if (tokens.length) {
+        for (const signal of createdForUser) {
+          const title = `${signal.direction} • ${signal.pair} • ${signal.timeframe}`;
+          const body = `Sniper 5/5 paper signal. Entry ${signal.entry}; SL ${signal.stopLoss}; TP1 ${signal.tp1}; TP2 ${signal.tp2}.`;
+          try {
+            const result = await getMessaging(app).sendEachForMulticast({
+              tokens: tokens.slice(0, 500),
+              notification: { title, body },
+              data: { symbol: signal.pair, pair: signal.pair, direction: signal.direction, timeframe: signal.timeframe, title, body, signalId: signal.id }
+            });
+            pushSent += result.successCount;
+            pushFailed += result.failureCount;
+          } catch (e) { pushFailed += tokens.length; }
+        }
+      }
     }
   }
 }
@@ -95,6 +120,8 @@ await db.collection("sniper_scan_log").doc(docId).set({
   signalsPublished: published,
   skippedInactiveUsers: skippedInactive,
   skippedDailyLimit: skippedLimit,
+  pushSent,
+  pushFailed,
   provider: scan?.provider ?? "Yahoo Finance (unofficial diagnostics only)",
   diagnostics: diagnostics.results,
   scanDiagnostics: scan?.diagnostics ?? []
