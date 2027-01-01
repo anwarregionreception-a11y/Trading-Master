@@ -1,10 +1,8 @@
 const ALLOWED_SYMBOLS = new Set([
   "EURUSD=X", "GBPUSD=X", "USDJPY=X", "USDCHF=X", "AUDUSD=X",
   "USDCAD=X", "NZDUSD=X", "EURGBP=X", "EURJPY=X", "GBPJPY=X",
-  "EURCHF=X", "EURAUD=X", "EURCAD=X", "EURNZD=X", "GBPCHF=X",
-  "GBPAUD=X", "GBPCAD=X", "GBPNZD=X", "AUDJPY=X", "AUDCAD=X",
-  "AUDCHF=X", "AUDNZD=X", "CADJPY=X", "CADCHF=X", "CHFJPY=X",
-  "NZDJPY=X", "NZDCAD=X", "NZDCHF=X", "GC=F"
+  "EURCHF=X", "EURAUD=X", "EURCAD=X", "GBPAUD=X", "AUDJPY=X",
+  "AUDCAD=X", "AUDCHF=X", "CADJPY=X", "CHFJPY=X", "GC=F"
 ]);
 
 function json(data, status = 200) {
