@@ -60,8 +60,8 @@ function parseCandles(result) {
     const [open, high, low, close] = raw.map(Number);
     if (![open, high, low, close].every(Number.isFinite) ||
         open <= 0 || close <= 0 || low <= 0 ||
-        high < Math.max(open, high, low, close) ||
-        low > Math.min(open, high, low, close)) {
+        high < Math.max(open, close, low) ||
+        low > Math.min(open, close, high)) {
       invalidOhlc++;
       continue;
     }
