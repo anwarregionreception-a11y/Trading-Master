@@ -45,6 +45,7 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
       continue;
     }
 
+    if (settings.news_paused === true) { skippedInactive++; continue; }
     const cap = Math.max(1, Math.min(10, Number(settings.max_signals_per_day ?? 10)));
     const existing = await db.collection("sniper_signals").where("user_id", "==", uid).get();
     const todayDocs = existing.docs.filter(d => {
@@ -55,6 +56,7 @@ if (signals.length && scan?.stage === "SNIPER_SIGNAL_SCAN") {
     const existingIds = new Set(existing.docs.map(d => d.id));
 
     for (const signal of signals) {
+      if (signal.pair === "XAU/USD" && settings.gold_enabled === false) continue;
       if (count >= cap) { skippedLimit++; break; }
       const stable = [uid, signal.pair, signal.timeframe, signal.candleTimeUtc, signal.direction].join("|");
       const id = createHash("sha256").update(stable).digest("hex").slice(0, 40);
