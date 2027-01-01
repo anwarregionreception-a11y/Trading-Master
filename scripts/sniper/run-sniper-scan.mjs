@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { writeFile } from "node:fs/promises";
-import { evaluateAllTimeframes } from "./signal-engine.mjs";
+import { evaluateAllTimeframes, aggregateCandles } from "./signal-engine.mjs";
 
 const KEY = process.env.TWELVEDATA_API_KEY;
 const SYMBOLS = [
@@ -95,7 +95,7 @@ if (!KEY) {
         report.symbolsChecked++;
         const evaluated = evaluateAllTimeframes(symbol, candles, now);
         report.signals.push(...evaluated.filter(x => x.status === "SIGNAL"));
-        report.diagnostics.push({ symbol, status: "OK", consecutive5mCandles: candles.length, latestCandleAgeMinutes: ageMinutes, timeframes: evaluated });
+        report.diagnostics.push({ symbol, status: "OK", consecutive5mCandles: candles.length, latestCandleAgeMinutes: ageMinutes, timeframes: evaluated, latestCandles: { "5m": candles.at(-1), "10m": aggregateCandles(candles, 10).at(-1) ?? null, "15m": aggregateCandles(candles, 15).at(-1) ?? null } });
       } catch (error) {
         report.diagnostics.push({ symbol, status: "NO_TRADE_DATA", error: String(error).slice(0, 200) });
       }
