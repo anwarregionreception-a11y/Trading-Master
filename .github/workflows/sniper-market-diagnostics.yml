@@ -32,6 +32,30 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Validate Twelve Data API key and quota
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const key = process.env.TWELVEDATA_API_KEY;
+          if (!key) throw new Error("TWELVEDATA_API_KEY secret is missing.");
+          const url = new URL("https://api.twelvedata.com/api_usage");
+          url.searchParams.set("apikey", key);
+          const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+          const data = await response.json();
+          if (!response.ok || data.status === "error" || data.code) {
+            throw new Error("Twelve Data rejected the API key or request: " + String(data.message ?? data.code ?? response.status).slice(0, 180));
+          }
+          console.log(JSON.stringify({
+            apiKey: "VALID",
+            plan: data.plan_category ?? "not reported",
+            currentUsage: data.current_usage ?? null,
+            perMinuteLimit: data.plan_limit ?? null,
+            dailyUsage: data.daily_usage ?? null,
+            dailyLimit: data.plan_daily_limit ?? null
+          }, null, 2));
+          NODE
+
       - name: Test strict Sniper signal engine
         run: node --test scripts/sniper/*.test.mjs
 
