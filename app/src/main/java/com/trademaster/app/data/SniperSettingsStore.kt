@@ -14,7 +14,13 @@ object SniperSettingsStore {
     private val db get() = FirebaseFirestore.getInstance()
 
     suspend fun load(uid: String): SniperSettings {
-        val doc = db.collection("sniper_settings").document(uid).get().await2()
+        val ref = db.collection("sniper_settings").document(uid)
+        val doc = ref.get().await2()
+        if (!doc.exists()) {
+            val defaults = SniperSettings()
+            save(uid, defaults)
+            return defaults
+        }
         return SniperSettings(
             goldEnabled = doc.getBoolean("gold_enabled") ?: true,
             asianSessionEnabled = doc.getBoolean("asian_session_enabled") ?: true,
