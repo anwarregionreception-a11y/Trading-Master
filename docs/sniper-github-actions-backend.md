@@ -1,21 +1,33 @@
-# Sniper backend — market-data diagnostics stage
+# Sniper Trading — backend status and setup
 
-## What runs
-- Manual run from Actions, or automatic weekday run every 15 minutes.
-- Checks 19 FX Yahoo symbols plus `GC=F` (gold-futures proxy).
-- Fetches 5-minute candles from Yahoo Finance using two Yahoo chart hosts, bounded retries, request timeouts, and low-concurrency batches.
-- Deduplicates and sorts timestamps, validates OHLC ranges, counts missing OHLC values and time gaps, and only derives 10-minute / 15-minute bars from complete consecutive 5-minute groups.
-- Reports provider host, retries, fallback usage, latest closed-candle age, and data-quality counts.
-- Saves each report to Firestore collection `sniper_scan_log` and uploads a 7-day Actions artifact.
+## Automated workflow
+- Weekday GitHub Actions schedule: every 15 minutes (best effort, not a guaranteed low-latency service).
+- Node 24 runs unit tests, market diagnostics, the Twelve Data scan, then optionally writes reports/signals to Firestore.
+- The Twelve Data runner requests 5-minute candles for 19 FX pairs plus XAU/USD and derives strict 10m/15m candles only from complete consecutive 5m groups.
+- The signal engine checks five conditions independently: EMA 9/21/50 alignment, RSI momentum zone, MACD histogram direction/acceleration, 20-candle breakout, and ATR expansion.
+- Only a 5/5 BUY or SELL is a candidate. A 4/5 Near Miss remains NO TRADE.
+- Entry is the last closed candle close; SL is 1.5 ATR; TP1 is 1R and TP2 is 2R. These are mechanical paper-trade levels, not performance guarantees.
+- Stale data, gaps, insufficient history, provider errors, weekends, and (by default) times outside 05:00–14:00 Asia/Karachi fail closed and do not generate signals.
+- The Firestore uploader deduplicates by user/pair/timeframe/candle/direction and enforces each user's configured 1–10 daily cap. It only publishes for users with a settings document and an active users/{uid} record.
 
-## Important data limitations
-- Yahoo Finance is unofficial and may delay, throttle, or change its data. A second Yahoo host is failover, not an independent market-data provider.
-- `GC=F` is a gold-futures proxy, not executable XAU/USD spot pricing.
-- A fresh timestamp does not prove the quote matches the intended broker. Before signals are enabled, compare bid/ask and candle OHLC against the actual broker feed and use an approved independent provider with documented limits.
-- Market holidays are not automatically inferred. A stale quote during a holiday must not be interpreted as a trading opportunity.
-- GitHub scheduled workflows are best-effort and may be delayed; this is not a guaranteed 24/7 low-latency scanner.
+## Required GitHub Actions secrets
+1. `FIREBASE_SERVICE_ACCOUNT_JSON` — already configured by the repository owner; never commit or share it.
+2. `TWELVEDATA_API_KEY` — required to retrieve the independent FX/XAU spot feed. Add it in GitHub repository Settings → Secrets and variables → Actions → New repository secret.
 
-## Safety limits
-- Market-data diagnostics only. No BUY/SELL signal generation, FCM push, Telegram, broker connection, or real order.
-- Signal generation remains disabled and paper-trading-only safeguards remain in place.
-- Do not enable signal publication until the approved 5/5 rules are separately implemented and tested, broker-price parity is demonstrated, and Firestore deduplication / per-user limits / FCM are reviewed.
+Do not put the API key in Kotlin source, Firestore client settings, or a public file. The scan deliberately writes a WAITING_FOR_PROVIDER_KEY report and publishes no signals when the key is absent.
+
+## Data plan / usage
+The configured scan requests 20 symbols every 15 minutes: approximately 1,920 symbol-credits per day at one credit per time-series symbol. Twelve Data Basic is limited to 800 API credits/day and 8/minute, so it cannot sustain the full configured schedule. A paid plan with enough per-minute credits and no daily cap is required for this cadence. Twelve Data's individual plans are for personal/internal use; if market data is displayed to external app users, confirm and obtain the required commercial redistribution licence before enabling that distribution.
+
+## Firestore
+- `sniper_settings/{uid}`: per-user settings.
+- `sniper_signals/{id}`: server-written paper signals scoped by `user_id`.
+- `sniper_scan_log/{id}`: scan diagnostics and publication counts.
+- Firebase Admin SDK writes bypass client security rules; app clients remain read-only for server-generated signals.
+- Push delivery is not enabled yet. This repository currently has local Android notifications for existing app alerts, but no verified Sniper FCM-token registration/targeting flow.
+
+## Safety and remaining app work
+- No broker connection, no broker credentials, and no real orders.
+- Yahoo Finance is retained only for diagnostics; it is not the Sniper signal source.
+- The Android Sniper area currently exposes settings. A dedicated signal/history/results screen and verified FCM registration/notification flow still need to be completed and tested before calling the feature production-ready.
+- GitHub Actions scheduling is best effort. Do not use this workflow as a high-frequency execution service.
