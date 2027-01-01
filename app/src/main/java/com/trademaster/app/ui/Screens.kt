@@ -112,39 +112,141 @@ fun MarketScreen(vm: MainVM) {
     val context = LocalContext.current
     val voice = remember { Voice(context) }
     DisposableEffect(Unit) { onDispose { voice.shutdown() } }
-    Box(Modifier.fillMaxSize()) {
-        MatrixRain(strength = 0.25f)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center) {
+    val btc = vm.coins.firstOrNull { it.symbol == "BTCUSDT" }
+    val eth = vm.coins.firstOrNull { it.symbol == "ETHUSDT" }
+    val bnb = vm.coins.firstOrNull { it.symbol == "BNBUSDT" }
+    val sol = vm.coins.firstOrNull { it.symbol == "SOLUSDT" }
+    val prices = vm.paperPrices
+    val equity = vm.paper.equity(prices)
+    val openPnl = vm.paper.unrealized(prices)
+    val alerts = vm.recentAlerts.size
+    val usd = { v: Double -> String.format(java.util.Locale.US, "$%,.2f", v) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF04101D))) {
+        Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    T("> SELECT MARKET", Hx.neon, 22.sp, bold = true)
-                    T("user: ${vm.user?.username ?: "?"}${if (vm.user?.owner == true) "  [OWNER]" else ""}", Hx.dim, 12.sp)
+                    T("♛ TRADING MASTER", Hx.text, 23.sp, bold = true)
+                    T("TRADE SMART  •  GROW WISE", Hx.cyan, 10.sp, bold = true)
                 }
-                T("LOGOUT", Hx.red, 12.sp, bold = true, modifier = Modifier.clickable { vm.logout() }.padding(8.dp))
-            }
-            Spacer(Modifier.height(24.dp))
-            MarketCard("CRYPTO", "Spot coins from Binance. Live charts and signals.", Hx.neon) {
-                voice.speak("Welcome to Master Trading App. We will help you with trading signals according to our technical analysis.")
-                vm.open(Screen.Hub)
-            }
-            Spacer(Modifier.height(14.dp))
-            MarketCard("FOREX", "IQ Option style pairs. Signals and time-based practice trades.", Hx.cyan) {
-                vm.open(Screen.Forex)
+                Box(Modifier.clickable { vm.open(Screen.Alerts) }.padding(9.dp)) {
+                    T("♧", Hx.text, 25.sp, bold = true)
+                    if (alerts > 0) Box(Modifier.align(Alignment.TopEnd).background(Hx.red, RoundedCornerShape(20.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                        T(if (alerts > 9) "9+" else alerts.toString(), Color.White, 9.sp, bold = true)
+                    }
+                }
+                T("⚙", Hx.text, 23.sp, modifier = Modifier.clickable { vm.open(Screen.Admin) }.padding(8.dp))
             }
             Spacer(Modifier.height(14.dp))
-            MarketCard("QUOTEX SIGNALS", "Pick a pair and expiry. Get UP / DOWN / WAIT from the chart. Signal only.", Hx.amber) {
-                vm.open(Screen.Quotex)
+            Panel(Modifier.fillMaxWidth(), border = Hx.cyan.copy(alpha = 0.55f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1.2f)) {
+                        T("PORTFOLIO  •  PAPER MODE", Hx.dim, 10.sp, bold = true)
+                        T(usd(equity), Hx.text, 22.sp, bold = true)
+                        T("Practice balance", Hx.cyan, 10.sp)
+                    }
+                    Column(Modifier.weight(0.9f)) {
+                        T("OPEN P/L", Hx.dim, 10.sp)
+                        T(usd(openPnl), if (openPnl >= 0) Hx.neon else Hx.red, 17.sp, bold = true)
+                        T("Paper trading only", Hx.dim, 9.sp)
+                    }
+                    T("⬡", Hx.neon, 30.sp, bold = true)
+                }
             }
-            Spacer(Modifier.height(14.dp))
-            MarketCard("PRACTICE TERMINAL", "IQ Option style screen: live chart, BUY / SELL, expiry, countdown. Fake money.", Hx.neon) {
-                vm.open(Screen.Terminal)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (c in listOfNotNull(btc, eth, bnb, sol)) {
+                    Column(Modifier.width(132.dp).background(Hx.panel, RoundedCornerShape(10.dp)).border(1.dp, Hx.line, RoundedCornerShape(10.dp)).clickable { vm.openCoin(c.symbol, Screen.Market) }.padding(10.dp)) {
+                        T(c.base + "/USDT", Hx.dim, 10.sp, bold = true)
+                        T(com.trademaster.app.data.fmtPrice(c.price), Hx.text, 14.sp, bold = true)
+                        T(String.format(java.util.Locale.US, "%+.2f%%", c.changePct), if (c.changePct >= 0) Hx.neon else Hx.red, 11.sp, bold = true)
+                    }
+                }
+                if (vm.coins.isEmpty()) T(vm.coinsError ?: "Loading live market prices…", Hx.dim, 11.sp)
             }
-            vm.message?.let {
-                Spacer(Modifier.height(14.dp))
-                T("! $it", Hx.amber, 13.sp, modifier = Modifier.clickable { vm.clearMessage() })
+            Spacer(Modifier.height(12.dp))
+            Panel(Modifier.fillMaxWidth(), border = Hx.cyan.copy(alpha = 0.55f)) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            T("BTC / USDT", Hx.text, 16.sp, bold = true)
+                            T("LIVE MARKET CHART", Hx.dim, 9.sp)
+                        }
+                        T(if (btc == null) "Loading…" else com.trademaster.app.data.fmtPrice(btc.price), Hx.neon, 16.sp, bold = true)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                        val bars = listOf(28,38,32,49,44,58,48,64,55,70,62,78,67,83,72,88,76,91,80,96)
+                        bars.forEachIndexed { i, h ->
+                            Box(Modifier.weight(1f).height(h.dp).background(if (i % 5 == 1) Hx.red else Hx.neon, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    T("Chart preview • Open full chart for live candles, indicators and strategies", Hx.dim, 10.sp)
+                    T("OPEN LIVE CHART  →", Hx.cyan, 12.sp, bold = true, modifier = Modifier.clickable { vm.openCoin("BTCUSDT", Screen.Market) }.padding(top = 8.dp))
+                }
             }
+            Spacer(Modifier.height(12.dp))
+            Panel(Modifier.fillMaxWidth(), border = Hx.neon.copy(alpha = 0.65f)) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T("◎  DAY TRADER SIGNAL", Hx.text, 15.sp, bold = true, modifier = Modifier.weight(1f))
+                        T("AI ANALYST", Hx.cyan, 10.sp, bold = true)
+                    }
+                    T("Forex + Crypto signal analysis", Hx.dim, 10.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HomeAction("DAY TRADER", "Forex signals", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Forex) }
+                        HomeAction("AI SIGNALS", "70 strategies", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.StrategyList) }
+                    }
+                    T("Entry • Stop Loss • Take Profit • Risk analysis", Hx.dim, 10.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeAction("70 STRATEGIES", "Scan & analyse", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.StrategyList) }
+                HomeAction("CHART TOOLS", "Indicators", Hx.neon, Modifier.weight(1f)) { vm.open(Screen.Analysis) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeAction("MT5 DEMO", "Demo connection", Hx.amber, Modifier.weight(1f)) { vm.open(Screen.Forex) }
+                HomeAction("PAPER TRADING", "Practice only", Hx.cyan, Modifier.weight(1f)) { vm.open(Screen.Paper) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeAction("MARKET OVERVIEW", "Gainers & losers", Hx.amber, Modifier.weight(1f)) { vm.open(Screen.Hub) }
+                HomeAction("ALERTS", "${vm.watches.size} watchlist items", Hx.red, Modifier.weight(1f)) { vm.open(Screen.Alerts) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().background(Hx.panel, RoundedCornerShape(14.dp)).padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                HomeNav("⌂", "Home", true) { }
+                HomeNav("▥", "Markets", false) { vm.open(Screen.Hub) }
+                HomeNav("ϟ", "Signals", false) { vm.open(Screen.Scanner) }
+                HomeNav("▣", "Trades", false) { vm.open(Screen.Paper) }
+                HomeNav("♙", "Profile", false) { vm.open(Screen.Alerts) }
+            }
+            vm.message?.let { T("! $it", Hx.amber, 12.sp, modifier = Modifier.clickable { vm.clearMessage() }.padding(8.dp)) }
+            Spacer(Modifier.height(8.dp))
+            T("Market data can move quickly. Signals are educational, not guaranteed. Real-money trading is disabled.", Hx.dim, 9.sp)
         }
+    }
+}
+
+@Composable
+private fun HomeAction(title: String, sub: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.background(color.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+        .border(1.dp, color.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).padding(12.dp)) {
+        T(title, color, 12.sp, bold = true)
+        Spacer(Modifier.height(4.dp))
+        T(sub, Hx.dim, 10.sp)
+    }
+}
+
+@Composable
+private fun HomeNav(icon: String, title: String, selected: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 5.dp)) {
+        T(icon, if (selected) Hx.neon else Hx.dim, 21.sp, bold = true)
+        T(title, if (selected) Hx.neon else Hx.dim, 9.sp, bold = selected)
     }
 }
 
