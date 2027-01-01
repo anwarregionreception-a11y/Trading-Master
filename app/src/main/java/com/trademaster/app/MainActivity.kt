@@ -22,6 +22,7 @@ import com.trademaster.app.ui.QuotexScreen
 import com.trademaster.app.ui.TerminalScreen
 import com.trademaster.app.ui.ScanPopup
 import com.trademaster.app.ui.ScannerScreen
+import com.trademaster.app.ui.SniperSettingsScreen
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
@@ -113,6 +114,7 @@ private fun Root(vm: MainVM) {
             Screen.Quotex -> QuotexScreen(vm)
             Screen.Terminal -> TerminalScreen(vm)
             Screen.StrategyList -> StrategyListScreen(vm)
+            Screen.SniperSettings -> SniperSettingsScreen(vm)
             is Screen.CoinList -> CoinListScreen(vm, screen.strategyId)
             is Screen.Chart -> ChartScreen(vm, screen.strategyId, screen.symbol)
         }
