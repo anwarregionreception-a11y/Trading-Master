@@ -1,19 +1,21 @@
-# Sniper backend — GitHub Actions stage 1
-
-This stage replaces the Cloudflare Worker experiment with a GitHub Actions diagnostic workflow.
+# Sniper backend — market-data diagnostics stage
 
 ## What runs
 - Manual run from Actions, or automatic weekday run every 15 minutes.
-- Checks the approved 19 FX Yahoo symbols plus `GC=F` (gold futures proxy).
-- Fetches 5-minute Yahoo chart data, validates basic OHLC structure and gaps, and derives 10-minute and 15-minute candles for history diagnostics.
-- Uploads `sniper-market-diagnostics.json` as a 7-day Actions artifact.
+- Checks 19 FX Yahoo symbols plus `GC=F` (gold-futures proxy).
+- Fetches 5-minute candles from Yahoo Finance using two Yahoo chart hosts, bounded retries, request timeouts, and low-concurrency batches.
+- Deduplicates and sorts timestamps, validates OHLC ranges, counts missing OHLC values and time gaps, and only derives 10-minute / 15-minute bars from complete consecutive 5-minute groups.
+- Reports provider host, retries, fallback usage, latest closed-candle age, and data-quality counts.
+- Saves each report to Firestore collection `sniper_scan_log` and uploads a 7-day Actions artifact.
 
-## Safety limits
-- This is market-data diagnostics only, not a trading signal engine.
-- No BUY/SELL signal is generated.
-- No Firestore write, FCM push, Telegram message, broker connection, or real order is made.
-- Yahoo Finance is unofficial and may delay, throttle, or change its data. `GC=F` is a gold-futures proxy, not executable XAU/USD spot pricing.
+## Important data limitations
+- Yahoo Finance is unofficial and may delay, throttle, or change its data. A second Yahoo host is failover, not an independent market-data provider.
+- `GC=F` is a gold-futures proxy, not executable XAU/USD spot pricing.
+- A fresh timestamp does not prove the quote matches the intended broker. Before signals are enabled, compare bid/ask and candle OHLC against the actual broker feed and use an approved independent provider with documented limits.
+- Market holidays are not automatically inferred. A stale quote during a holiday must not be interpreted as a trading opportunity.
 - GitHub scheduled workflows are best-effort and may be delayed; this is not a guaranteed 24/7 low-latency scanner.
 
-## Next required stage
-Before enabling signal publication, port and test the exact approved Sniper 5/5 strategy rules, validate the data feed against the broker's prices, then add Firebase Admin credentials as GitHub Actions secrets (never commit credentials), Firestore deduplication and per-user limits, and FCM delivery. Keep paper trading only.
+## Safety limits
+- Market-data diagnostics only. No BUY/SELL signal generation, FCM push, Telegram, broker connection, or real order.
+- Signal generation remains disabled and paper-trading-only safeguards remain in place.
+- Do not enable signal publication until the approved 5/5 rules are separately implemented and tested, broker-price parity is demonstrated, and Firestore deduplication / per-user limits / FCM are reviewed.
