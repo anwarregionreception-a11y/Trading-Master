@@ -1,4 +1,4 @@
-name: Sniper Market Data Diagnostics
+name: Sniper Market Data and Paper Signals
 
 on:
   push:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   diagnostics:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -31,13 +31,22 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Test strict Sniper signal engine
+        run: node --test scripts/sniper/*.test.mjs
+
       - name: Run safe market-data diagnostics
         run: node scripts/sniper/market-diagnostics.mjs
+
+      - name: Run Twelve Data Sniper paper scan (fails closed without API key)
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          SNIPER_ASIAN_SESSION_ENABLED: "true"
+        run: node scripts/sniper/run-sniper-scan.mjs
 
       - name: Install Firebase Admin SDK
         run: npm install --prefix scripts/sniper --no-audit --no-fund
 
-      - name: Save diagnostic report to Firebase (optional until secret is added)
+      - name: Save diagnostics and paper signals to Firebase
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -47,11 +56,13 @@ jobs:
             node scripts/sniper/upload-diagnostics-to-firestore.mjs
           fi
 
-      - name: Upload diagnostic report
+      - name: Upload Sniper reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sniper-market-diagnostics
-          path: sniper-market-diagnostics.json
+          name: sniper-market-and-signal-reports
+          path: |
+            sniper-market-diagnostics.json
+            sniper-signal-report.json
           if-no-files-found: warn
           retention-days: 7
