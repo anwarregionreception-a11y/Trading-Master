@@ -56,13 +56,13 @@ async function checkSymbol(symbol) {
     const q = result?.indicators?.quote?.[0];
     if (!q) return { symbol, status: "NO_DATA", candles5m: 0 };
 
-    const candles = timestamps.map((t, i) => ({
-      time: Number(t) * 1000,
-      open: Number(q.open?.[i]),
-      high: Number(q.high?.[i]),
-      low: Number(q.low?.[i]),
-      close: Number(q.close?.[i])
-    })).filter(c => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite));
+    const candles = timestamps.flatMap((t, i) => {
+      const raw = [q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i]];
+      if (raw.some(value => value === null || value === undefined)) return [];
+      const [open, high, low, close] = raw.map(Number);
+      const candle = { time: Number(t) * 1000, open, high, low, close };
+      return Number.isFinite(candle.time) && [open, high, low, close].every(Number.isFinite) ? [candle] : [];
+    });
 
     const closed = candles.filter(c => c.time + SOURCE_INTERVAL <= NOW);
     let invalid = 0;
@@ -74,15 +74,13 @@ async function checkSymbol(symbol) {
     }
     const latest = closed.at(-1) ?? null;
     const ageMinutes = latest ? Math.floor((NOW - (latest.time + SOURCE_INTERVAL)) / 60_000) : null;
-    const openNow = marketOpenUtc(NOW);
     const bars10m = aggregate(closed, 10);
     const bars15m = aggregate(closed, 15);
     const fresh = latest !== null && ageMinutes <= 15;
     const enough = closed.length >= 120 && bars10m.length >= 60 && bars15m.length >= 40;
     const status = invalid > 0 ? "INVALID_OHLC" :
-      openNow && !fresh ? "STALE_WHILE_MARKET_OPEN" :
       !enough ? "INSUFFICIENT_HISTORY" :
-      !openNow ? "MARKET_CLOSED_DATA_CHECK" : "DATA_OK";
+      fresh ? "FRESH_DATA" : "STALE_DATA";
 
     return {
       symbol,
@@ -96,7 +94,7 @@ async function checkSymbol(symbol) {
       latestCandleAgeMinutes: ageMinutes,
       invalidOhlc: invalid,
       gapsOver5m: gaps,
-      marketOpenApproxUtc: openNow
+      freshnessNote: "Freshness is measured from the latest candle; market holidays are not inferred."
     };
   } catch (error) {
     return { symbol, status: "FETCH_ERROR", error: String(error).slice(0, 240), candles5m: 0 };
@@ -116,11 +114,11 @@ const summary = {
   realOrders: false,
   firestoreWrites: false,
   pushNotifications: false,
-  marketOpenApproxUtc: marketOpenUtc(NOW),
   symbolsChecked: results.length,
-  dataOk: results.filter(x => x.status === "DATA_OK").length,
-  marketClosed: results.filter(x => x.status === "MARKET_CLOSED_DATA_CHECK").length,
-  problems: results.filter(x => !["DATA_OK", "MARKET_CLOSED_DATA_CHECK"].includes(x.status)).length,
+  freshData: results.filter(x => x.status === "FRESH_DATA").length,
+  staleData: results.filter(x => x.status === "STALE_DATA").length,
+  invalidData: results.filter(x => x.status === "INVALID_OHLC").length,
+  providerOrHistoryProblems: results.filter(x => ["PROVIDER_ERROR", "FETCH_ERROR", "NO_DATA", "INSUFFICIENT_HISTORY"].includes(x.status)).length,
   results
 };
 await writeFile("sniper-market-diagnostics.json", JSON.stringify(summary, null, 2));
