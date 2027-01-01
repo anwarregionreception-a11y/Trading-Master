@@ -1,39 +1,31 @@
 # Sniper Trading Firestore schema
 
-Sniper Trading extends the existing Firebase project. It does not create a second database.
-
-Firestore collections are created on first write (they are not SQL tables):
+Sniper Trading uses the existing Firebase project. No second database is created.
 
 ## `sniper_settings/{user_id}`
-- `api_key`: optional provider key entered by the account owner (never put in source code)
-- `telegram_token`: private bot token entered by the account owner
-- `telegram_chat_id`: destination chat ID
-- `gold_enabled`: boolean, default true
-- `asian_session_enabled`: boolean, default true
-- `max_signals_per_day`: integer, default 10 (bounded 1..10)
-- `timezone`: `Asia/Karachi`
-- `updated_at`: Firestore timestamp
-
-The current settings screen writes only the signed-in user's document. The Firestore rules added in this change permit an active account to read/write only its own settings document.
+- `gold_enabled`: whether this user receives XAU/USD signals (default true).
+- `asian_session_enabled`: kept true by the app; the scanner's fixed window is 05:00–14:00 Asia/Karachi.
+- `news_paused`: manual pause; when true, no new Sniper signals are delivered to this user.
+- `max_signals_per_day`: integer 1–10 (default 10).
+- `timezone`: `Asia/Karachi`.
+- `updated_at`: Firestore timestamp.
 
 ## `sniper_signals/{signal_id}`
-Server-written, owner/user-scoped signal documents:
-`id, user_id, pair, timeframe, direction, entry, stop_loss, tp1, tp2, rsi, adx, point1, point2, point3, point4, point5, session, status, result_pips, result_r, created_at, closed_at`.
+Server-written, user-scoped paper signals:
+`id, user_id, pair, timeframe, direction, entry, stopLoss, tp1, tp2, atr, checks, score, status, candleTimeUtc, checkedAtUtc, created_at, karachi_day, paper_trading_only, real_orders`.
+
+Signal IDs are deterministic for user/pair/timeframe/candle/direction, preventing duplicate publication. The uploader checks the user's daily cap before publishing. Clients can read only their own signals; clients cannot create or edit them.
 
 ## `sniper_scan_log/{log_id}`
-Server-written scan log documents:
-`id, scan_time, pairs_scanned, signals_found, error`.
+Server-written diagnostic report, provider status, candidate count, published count, and scan diagnostics. Owner-only client read.
 
-The Cloudflare worker will use a server-side Firebase Admin credential stored as a Cloudflare secret. Never commit a service-account JSON file or API/bot credentials to this repository.
+## Server credentials
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: GitHub Actions secret for Firebase Admin writes.
+- `TWELVEDATA_API_KEY`: GitHub Actions secret for market data.
+Never commit either credential or paste it into chat.
 
-## Initial operational defaults
-- Gold enabled
-- Asian session filter enabled
-- Maximum 10 signals per user per day
-- Timezone Asia/Karachi
-- Monday-Friday scan schedule
-- News filter manual
-- Until a provider key/worker deployment is configured and validated, the app must display DEMO / NOT RUNNING rather than claiming background scans are active.
-
-## Market-data caveat
-The existing Android Forex source is Yahoo Finance's unofficial chart endpoint. It has no published service-level agreement or guaranteed request quota. It must be load-tested from Cloudflare before the worker can be marked Running. Do not claim guaranteed 1-minute scanning or generate signals from missing/stale candles.
+## Safety
+- Paper trading only; no MT5/ broker integration and no real order execution.
+- Push notifications are not enabled yet; the dashboard reads Firestore when opened/refreshed.
+- Yahoo Finance remains diagnostic-only. Sniper candidates require fresh Twelve Data 5m candles and complete 10m/15m aggregation.
+- GitHub scheduled Actions are best-effort, not a guaranteed low-latency trading service.
