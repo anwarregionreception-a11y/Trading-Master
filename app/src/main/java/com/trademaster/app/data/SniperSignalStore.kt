@@ -27,7 +27,11 @@ object SniperSignalStore {
             .await2()
         return snapshot.documents.mapNotNull { doc ->
             val d = doc.data ?: return@mapNotNull null
-            fun number(key: String) = (d[key] as? Number)?.toDouble() ?: return@mapNotNull null
+            fun number(key: String): Double? = (d[key] as? Number)?.toDouble()
+            val entry = number("entry") ?: return@mapNotNull null
+            val stopLoss = number("stopLoss") ?: return@mapNotNull null
+            val tp1 = number("tp1") ?: return@mapNotNull null
+            val tp2 = number("tp2") ?: return@mapNotNull null
             val pair = d["pair"] as? String ?: return@mapNotNull null
             val timeframe = d["timeframe"] as? String ?: return@mapNotNull null
             val direction = d["direction"] as? String ?: return@mapNotNull null
@@ -37,10 +41,10 @@ object SniperSignalStore {
                 pair = pair,
                 timeframe = timeframe,
                 direction = direction,
-                entry = number("entry"),
-                stopLoss = number("stopLoss"),
-                tp1 = number("tp1"),
-                tp2 = number("tp2"),
+                entry = entry,
+                stopLoss = stopLoss,
+                tp1 = tp1,
+                tp2 = tp2,
                 status = d["status"] as? String ?: "OPEN",
                 createdAtMillis = created,
             )
