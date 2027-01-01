@@ -22,6 +22,7 @@ import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
+import com.trademaster.app.data.SniperPushRegistration
 import com.trademaster.app.engine.Candle
 import com.trademaster.app.data.PaperStore
 import com.trademaster.app.data.ScanStore
@@ -185,7 +186,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val u = Auth.restore()
             if (u != null) {
-                user = u; screen = Screen.Market; MonitorService.sync(app); loadPaper(); loadScan()
+                user = u; screen = Screen.Market; MonitorService.sync(app); loadPaper(); loadScan(); try { SniperPushRegistration.register(u.uid) } catch (_: Exception) {}
                 pendingSymbol?.let { pendingSymbol = null; openCoin(it) }
             }
             restoring = false
@@ -209,6 +210,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 user = Auth.login(username, password)
+                try { SniperPushRegistration.register(user!!.uid) } catch (_: Exception) {}
                 screen = Screen.Market
                 MonitorService.sync(getApplication())
                 loadPaper()
