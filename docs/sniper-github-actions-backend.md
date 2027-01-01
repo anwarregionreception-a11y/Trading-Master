@@ -8,7 +8,7 @@
 - Only a 5/5 BUY or SELL is a candidate. A 4/5 Near Miss remains NO TRADE.
 - Entry is the last closed candle close; SL is 1.5 ATR; TP1 is 1R and TP2 is 2R. These are mechanical paper-trade levels, not performance guarantees.
 - Stale data, gaps, insufficient history, provider errors, weekends, and (by default) times outside 05:00–14:00 Asia/Karachi fail closed and do not generate signals.
-- The Firestore uploader deduplicates by user/pair/timeframe/candle/direction and enforces each user's configured 1–10 daily cap. It only publishes for users with a settings document and an active users/{uid} record.
+- The Firestore uploader deduplicates by user/pair/timeframe/candle/direction, enforces each user's configured 1–10 daily cap, respects the per-user Gold toggle and manual news pause, and updates open paper-trade outcomes from subsequent closed candles. It only publishes for users with a settings document and an active users/{uid} record.
 
 ## Required GitHub Actions secrets
 1. `FIREBASE_SERVICE_ACCOUNT_JSON` — already configured by the repository owner; never commit or share it.
@@ -24,7 +24,7 @@ The configured scan is scheduled every 15 minutes but only runs inside the enabl
 - `sniper_signals/{id}`: server-written paper signals scoped by `user_id`.
 - `sniper_scan_log/{id}`: scan diagnostics and publication counts.
 - Firebase Admin SDK writes bypass client security rules; app clients remain read-only for server-generated signals.
-- Push delivery is not enabled yet. This repository currently has local Android notifications for existing app alerts, but no verified Sniper FCM-token registration/targeting flow.
+- Android registers each signed-in user's FCM token under `users/{uid}/fcm_tokens`. The backend sends push alerts only for newly published signals. Delivery still needs an end-to-end device test after the provider key is configured and Android notification permission is granted.
 
 ## Safety and remaining app work
 - No broker connection, no broker credentials, and no real orders.
