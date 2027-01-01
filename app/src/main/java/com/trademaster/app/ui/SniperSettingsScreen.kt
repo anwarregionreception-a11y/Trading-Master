@@ -69,7 +69,8 @@ fun SniperSettingsScreen(vm: MainVM) {
             } else {
                 T("SCAN DEFAULTS", Hx.cyan, 11.sp, bold = true)
                 SettingToggle("XAU/USD GOLD", settings.goldEnabled) { settings = settings.copy(goldEnabled = it) }
-                SettingToggle("ASIAN SESSION FILTER", settings.asianSessionEnabled) { settings = settings.copy(asianSessionEnabled = it) }
+                T("ASIAN SESSION FILTER: ON (fixed scan window 05:00–14:00 PKT)", Hx.dim, 10.sp)
+            SettingToggle("MANUAL NEWS PAUSE", settings.newsPaused) { settings = settings.copy(newsPaused = it) }
                 T("Maximum signals per day: ${settings.maxSignalsPerDay}", Hx.text, 12.sp, bold = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 10).forEach { n ->
@@ -79,7 +80,7 @@ fun SniperSettingsScreen(vm: MainVM) {
                         ) { T("$n / DAY", if (settings.maxSignalsPerDay == n) Hx.neon else Hx.dim, 11.sp, bold = true) }
                     }
                 }
-                T("Timezone: Asia/Karachi • Scan days: Monday–Friday • News filter: manual", Hx.dim, 10.sp)
+                T("Timezone: Asia/Karachi • Monday–Friday • Pause signals manually around major news", Hx.dim, 10.sp)
             }
             message?.let { T(it, Hx.amber, 11.sp) }
             Spacer(Modifier.height(2.dp))
