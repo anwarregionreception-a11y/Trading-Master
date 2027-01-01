@@ -34,6 +34,19 @@ jobs:
       - name: Run safe market-data diagnostics
         run: node scripts/sniper/market-diagnostics.mjs
 
+      - name: Install Firebase Admin SDK
+        run: npm install --prefix scripts/sniper --no-audit --no-fund
+
+      - name: Save diagnostic report to Firebase (optional until secret is added)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "Firebase service-account secret not configured; skipping Firestore upload."
+          else
+            node scripts/sniper/upload-diagnostics-to-firestore.mjs
+          fi
+
       - name: Upload diagnostic report
         if: always()
         uses: actions/upload-artifact@v4
