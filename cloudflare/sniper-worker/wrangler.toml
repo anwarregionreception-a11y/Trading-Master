@@ -1,0 +1,6 @@
+name = "trading-master-sniper"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# No cron trigger is configured in this stage.
+# Add one only after the production scan pipeline and Firebase writes are tested.
