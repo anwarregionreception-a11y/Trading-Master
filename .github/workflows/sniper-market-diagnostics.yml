@@ -1,4 +1,5 @@
 name: Sniper Market Data and Paper Signals
+# Workflow validation refresh after provider secret configuration.
 
 on:
   push:
