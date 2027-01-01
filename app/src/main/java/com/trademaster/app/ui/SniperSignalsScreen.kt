@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trademaster.app.data.SniperSignalRecord
 import com.trademaster.app.data.SniperSignalStore
+import com.trademaster.app.data.SniperSettingsStore
 import com.trademaster.app.data.fmtPrice
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -51,6 +52,7 @@ fun SniperSignalsScreen(vm: MainVM) {
         error = null
         scope.launch {
             try {
+                SniperSettingsStore.load(uid)
                 signals = SniperSignalStore.load(uid)
             } catch (e: Exception) {
                 error = "Signals could not load. Check Firestore rules and internet."
@@ -117,7 +119,7 @@ fun SniperSignalsScreen(vm: MainVM) {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 T(signal.status, Hx.amber, 10.sp, bold = true, modifier = Modifier.weight(1f))
-                                T(if (signal.createdAtMillis > 0) SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date(signal.createdAtMillis)) + " PKT" else "Time unavailable", Hx.dim, 9.sp)
+                                T(if (signal.createdAtMillis > 0) SimpleDateFormat("dd MMM HH:mm", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Karachi") }.format(Date(signal.createdAtMillis)) + " PKT" else "Time unavailable", Hx.dim, 9.sp)
                             }
                         }
                     }
