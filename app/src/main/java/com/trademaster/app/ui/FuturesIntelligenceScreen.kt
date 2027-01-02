@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +47,9 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
     val rows = vm.futuresRows
     // Render every row carrying a signal payload, even if its status flag is inconsistent.
     val signalRows = rows.filter { it.signal != null }
-    val signals = signalRows.mapNotNull { it.signal }.sortedByDescending { it.quoteVolume }
+    val signals = signalRows.mapNotNull { it.signal }
+        .distinctBy { Triple(it.symbol, it.side, it.candleTime) }
+        .sortedByDescending { it.quoteVolume }
     val flaggedWithoutPayload = rows.count { it.state == FuturesState.SIGNAL && it.signal == null }
     val payloadWithoutSignalState = rows.count { it.signal != null && it.state != FuturesState.SIGNAL }
     val errors = rows.count { it.state == FuturesState.ERROR }
@@ -110,7 +113,9 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
                 }
                 if (signals.isNotEmpty()) T("LONG ${longs}  ·  SHORT ${shorts}  |  Entry, Stop Loss and Take Profit are shown below.", Hx.dim, 10.sp)
             }
-            items(signals, key = { it.symbol }) { s ->
+            // Use a guaranteed-unique key: a symbol-only key can crash the entire LazyColumn
+            // if duplicate contract rows are ever returned by the exchange/API.
+            itemsIndexed(signals, key = { index, s -> "${s.symbol}-${s.side}-${s.candleTime}-$index" }) { _, s ->
                 val sideColor = if (s.side == FuturesSide.LONG) Hx.neon else Hx.red
                 val riskExample = FuturesRisk.calculate(1000.0, s.entry, s.stop)
                 Panel(Modifier.fillMaxWidth(), border = sideColor.copy(alpha = 0.75f)) {
