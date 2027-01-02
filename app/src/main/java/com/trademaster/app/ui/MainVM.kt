@@ -21,9 +21,12 @@ import com.trademaster.app.data.AuthException
 import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
 import com.trademaster.app.data.FuturesApi
+import com.trademaster.app.data.FuturesCandle
 import com.trademaster.app.engine.FuturesAnalyzer
 import com.trademaster.app.engine.FuturesScanRow
 import com.trademaster.app.engine.FuturesState
+import com.trademaster.app.engine.SpreadAnalyzer
+import com.trademaster.app.engine.SpreadWatch
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
@@ -162,6 +165,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         private set
 
     var futuresRows by mutableStateOf<List<FuturesScanRow>>(emptyList())
+        private set
+    var spreadWatches by mutableStateOf<List<SpreadWatch>>(emptyList())
         private set
     var futuresBusy by mutableStateOf(false)
         private set
@@ -343,6 +348,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             try {
                 val universe = FuturesApi.contracts()
                 futuresTotal = universe.size
+                val spreadSymbols = universe.take(12).map { it.symbol }.toSet()
+                val spreadCandles = java.util.Collections.synchronizedMap(HashMap<String, List<FuturesCandle>>())
                 FuturesApi.scanUniverse(universe, { done, total -> futuresProgress = done; futuresTotal = total }) { contract ->
                     try {
                         coroutineScope {
@@ -350,6 +357,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                             val h1 = async { FuturesApi.candles(contract.symbol, "1h", 140) }
                             val m15 = async { FuturesApi.candles(contract.symbol, "15m", 120) }
                             val four = h4.await(); val hour = h1.await(); val fifteen = m15.await()
+                            if (contract.symbol in spreadSymbols) spreadCandles[contract.symbol] = four
                             var row = FuturesAnalyzer.analyze(contract, four, hour, fifteen)
                             if (row.state == FuturesState.SIGNAL) {
                                 val facts = try { FuturesApi.facts(contract.symbol) } catch (_: Exception) { null }
@@ -363,6 +371,16 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 }
                 futuresLastScan = System.currentTimeMillis()
                 futuresRows = synchronized(collected) { collected.toList() }
+                val pairRows = ArrayList<SpreadWatch>()
+                val snapshots = synchronized(spreadCandles) { spreadCandles.toMap() }
+                val candidates = snapshots.entries.toList()
+                for (i in candidates.indices) for (j in i + 1 until candidates.size) {
+                    val a = candidates[i]; val b = candidates[j]
+                    try {
+                        SpreadAnalyzer.analyze(a.key, a.value, b.key, b.value)?.let { pairRows.add(it) }
+                    } catch (_: Exception) {}
+                }
+                spreadWatches = pairRows.sortedByDescending { kotlin.math.abs(it.zScore) }.take(10)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { futuresError = e.message ?: "Could not scan Binance Futures market data" }
             finally { futuresBusy = false }
