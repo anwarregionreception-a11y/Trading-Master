@@ -49,6 +49,8 @@ import com.trademaster.app.engine.Combo
 import com.trademaster.app.engine.Rank
 import com.trademaster.app.engine.Ranking
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import org.json.JSONArray
 import org.json.JSONObject
@@ -343,8 +345,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 futuresTotal = universe.size
                 FuturesApi.scanUniverse(universe, { done, total -> futuresProgress = done; futuresTotal = total }) { contract ->
                     try {
-                        kotlinx.coroutines.coroutineScope {
-                            val h4 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "4h", 220) }
+                        coroutineScope {
+                            val h4 = async { FuturesApi.candles(contract.symbol, "4h", 220) }
                             val h1 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "1h", 140) }
                             val m15 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "15m", 120) }
                             val four = h4.await(); val hour = h1.await(); val fifteen = m15.await()
