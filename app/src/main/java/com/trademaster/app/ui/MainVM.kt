@@ -20,6 +20,10 @@ import com.trademaster.app.data.ManagedUser
 import com.trademaster.app.data.AuthException
 import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
+import com.trademaster.app.data.FuturesApi
+import com.trademaster.app.engine.FuturesAnalyzer
+import com.trademaster.app.engine.FuturesScanRow
+import com.trademaster.app.engine.FuturesState
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
@@ -58,6 +62,7 @@ sealed interface Screen {
     data object Hub : Screen
     data object Overview : Screen
     data object Analysis : Screen
+    data object FuturesIntelligence : Screen
     data object Paper : Screen
     data object DayTrade : Screen
     data object Scanner : Screen
@@ -154,6 +159,22 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     var futuresData by mutableStateOf(false)
         private set
 
+    var futuresRows by mutableStateOf<List<FuturesScanRow>>(emptyList())
+        private set
+    var futuresBusy by mutableStateOf(false)
+        private set
+    var futuresProgress by mutableIntStateOf(0)
+        private set
+    var futuresTotal by mutableIntStateOf(0)
+        private set
+    var futuresErrors by mutableIntStateOf(0)
+        private set
+    var futuresError by mutableStateOf<String?>(null)
+        private set
+    var futuresLastScan by mutableStateOf(0L)
+        private set
+    private var futuresJob: Job? = null
+
     fun chooseDataSource(futures: Boolean) {
         if (futures == futuresData) return
         Binance.chooseSource(getApplication(), futures)
@@ -244,6 +265,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun open(s: Screen) {
         if (s !is Screen.Chart) { stopChart(); returnTo = null }
+        if (s != Screen.FuturesIntelligence) futuresJob?.cancel()
         if (s !is Screen.Paper) paperJob?.cancel()
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
@@ -254,12 +276,13 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.DayTrade) { if (coins.isEmpty() && !coinsLoading) loadCoins(); catchUpPaper() }
         if (s is Screen.Bot) bot.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
+        if (s is Screen.FuturesIntelligence) scanFutures()
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records, Screen.DayTrade -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.FuturesIntelligence, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records, Screen.DayTrade -> open(Screen.Hub)
             Screen.Forex, Screen.Quotex, Screen.Terminal -> open(Screen.Market)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
@@ -309,6 +332,40 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun scanFutures() {
+        if (futuresBusy) return
+        futuresJob?.cancel()
+        futuresBusy = true; futuresError = null; futuresProgress = 0; futuresTotal = 0; futuresErrors = 0
+        val collected = java.util.Collections.synchronizedList(ArrayList<FuturesScanRow>())
+        futuresJob = viewModelScope.launch {
+            try {
+                val universe = FuturesApi.contracts()
+                futuresTotal = universe.size
+                FuturesApi.scanUniverse(universe, { done, total -> futuresProgress = done; futuresTotal = total }) { contract ->
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            val h4 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "4h", 220) }
+                            val h1 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "1h", 140) }
+                            val m15 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "15m", 120) }
+                            val four = h4.await(); val hour = h1.await(); val fifteen = m15.await()
+                            var row = FuturesAnalyzer.analyze(contract, four, hour, fifteen)
+                            if (row.state == FuturesState.SIGNAL) {
+                                val facts = try { FuturesApi.facts(contract.symbol) } catch (_: Exception) { null }
+                                row = FuturesAnalyzer.analyze(contract, four, hour, fifteen, facts)
+                            }
+                            collected.add(row)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { futuresErrors += 1; collected.add(FuturesScanRow(contract, FuturesState.ERROR, note = "Market data request failed")) }
+                    futuresRows = synchronized(collected) { collected.toList() }
+                }
+                futuresLastScan = System.currentTimeMillis()
+                futuresRows = synchronized(collected) { collected.toList() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { futuresError = e.message ?: "Could not scan Binance Futures market data" }
+            finally { futuresBusy = false }
+        }
+    }
     // ---- paper (practice) trading ----
     var paper by mutableStateOf(PaperAccount())
         private set
