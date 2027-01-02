@@ -161,6 +161,33 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
                     }
                 }
             }
+            item {
+                Spacer(Modifier.height(8.dp))
+                T("SIGNAL HISTORY · LOCAL PAPER JOURNAL", Hx.cyan, 12.sp, bold = true)
+                T("TP / SL / 24-hour expiry outcomes from later closed 15m candles. A candle touching both is counted as SL.", Hx.dim, 9.sp)
+            }
+            if (vm.futuresHistory.isEmpty()) {
+                item { T("No recorded futures signals yet.", Hx.dim, 10.sp) }
+            }
+            items(vm.futuresHistory.take(20), key = { it.symbol + "-" + it.side + "-" + it.candleTime }) { record ->
+                val statusColor = when (record.status) {
+                    "TP" -> Hx.neon
+                    "SL" -> Hx.red
+                    "EXPIRED" -> Hx.amber
+                    else -> Hx.cyan
+                }
+                Panel(Modifier.fillMaxWidth(), border = statusColor.copy(alpha = 0.45f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            T(record.symbol + " · " + record.side, Hx.text, 11.sp, bold = true)
+                            T(record.status, statusColor, 10.sp, bold = true)
+                        }
+                        T("Entry " + fiPrice(record.entry) + " · SL " + fiPrice(record.stop) + " · TP " + fiPrice(record.target), Hx.dim, 9.sp)
+                        record.netR?.let { T("Net result estimate " + String.format(Locale.US, "%.2fR", it), statusColor, 10.sp) }
+                        T("Detected " + SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date(record.createdAt)), Hx.dim, 9.sp)
+                    }
+                }
+            }
         }
         T("Signals only. The app does not place orders. Suggested 1x leverage is informational; validate position size, fees, slippage and liquidation distance independently.", Hx.dim, 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
     }
