@@ -129,6 +129,26 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
                     }
                 }
             }
+            item {
+                Spacer(Modifier.height(8.dp))
+                T("RELATIVE-VALUE SPREAD WATCHLIST", Hx.cyan, 12.sp, bold = true)
+                T("Top 12 liquid contracts · 4H log-price spread · correlation ≥ 0.65 · |z-score| ≥ 2.0", Hx.dim, 9.sp)
+            }
+            if (vm.spreadWatches.isEmpty()) {
+                item { T("No statistically stretched correlated pair found in this scan. This is not a trade signal.", Hx.dim, 10.sp) }
+            }
+            items(vm.spreadWatches, key = { it.symbolA + "-" + it.symbolB }) { pair ->
+                Panel(Modifier.fillMaxWidth(), border = Hx.amber.copy(alpha = 0.55f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        T(pair.symbolA + " / " + pair.symbolB, Hx.text, 12.sp, bold = true)
+                        T(pair.direction, Hx.amber, 11.sp, bold = true)
+                        T("Correlation " + String.format(Locale.US, "%.2f", pair.correlation) +
+                            " · Hedge ratio " + String.format(Locale.US, "%.3f", pair.hedgeRatio) +
+                            " · Z-score " + String.format(Locale.US, "%.2f", pair.zScore), Hx.dim, 10.sp)
+                        T("WATCH ONLY — both legs, funding, fees, liquidity and hedge execution are not simulated.", Hx.dim, 9.sp)
+                    }
+                }
+            }
         }
         T("Signals only. The app does not place orders. Suggested 1x leverage is informational; validate position size, fees, slippage and liquidation distance independently.", Hx.dim, 9.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
     }
