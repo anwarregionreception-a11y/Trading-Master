@@ -5,6 +5,10 @@ on:
     branches:
       - feature/futures-intelligence-spec
 
+concurrency:
+  group: futures-intelligence-ci
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
