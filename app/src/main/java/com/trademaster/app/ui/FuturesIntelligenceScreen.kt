@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trademaster.app.engine.FuturesSide
+import com.trademaster.app.engine.FuturesRisk
 import com.trademaster.app.engine.FuturesState
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -92,6 +93,7 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
             items(signals, key = { it.contract.symbol }) { row ->
                 val s = row.signal ?: return@items
                 val sideColor = if (s.side == FuturesSide.LONG) Hx.neon else Hx.red
+                val riskExample = FuturesRisk.calculate(1000.0, s.entry, s.stop)
                 Panel(Modifier.fillMaxWidth(), border = sideColor.copy(alpha = 0.75f)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,6 +111,16 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             T("R:R 1:" + String.format(Locale.US, "%.1f", s.rr), Hx.text, 11.sp, bold = true)
                             T("Leverage guide: " + s.leverage + "x (conservative)", Hx.amber, 11.sp)
+                        }
+                        riskExample?.let { p ->
+                            T("RISK EXAMPLE ONLY (1,000 USDT equity · 0.5% risk)", Hx.cyan, 9.sp, bold = true)
+                            T("Risk budget " + String.format(Locale.US, "%.2f", p.riskBudget) +
+                                " USDT · Size " + String.format(Locale.US, "%.6f", p.quantity) +
+                                " " + s.symbol.removeSuffix("USDT") +
+                                " · Notional " + String.format(Locale.US, "%.2f", p.notional) + " USDT", Hx.text, 10.sp)
+                            T("Estimated cost " + String.format(Locale.US, "%.3f", p.estimatedRoundTripCost) +
+                                " USDT · 3x margin illustration " + String.format(Locale.US, "%.2f", p.marginAtThreeX) +
+                                " USDT. Actual fees, margin tiers and liquidation price are not checked.", Hx.dim, 9.sp)
                         }
                         T("CONFIRMED: " + s.confirmations.joinToString(" · "), Hx.neon, 10.sp)
                         for (reason in s.reasons) T("• " + reason, Hx.dim, 10.sp)
