@@ -347,8 +347,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                     try {
                         coroutineScope {
                             val h4 = async { FuturesApi.candles(contract.symbol, "4h", 220) }
-                            val h1 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "1h", 140) }
-                            val m15 = kotlinx.coroutines.async { FuturesApi.candles(contract.symbol, "15m", 120) }
+                            val h1 = async { FuturesApi.candles(contract.symbol, "1h", 140) }
+                            val m15 = async { FuturesApi.candles(contract.symbol, "15m", 120) }
                             val four = h4.await(); val hour = h1.await(); val fifteen = m15.await()
                             var row = FuturesAnalyzer.analyze(contract, four, hour, fifteen)
                             if (row.state == FuturesState.SIGNAL) {
