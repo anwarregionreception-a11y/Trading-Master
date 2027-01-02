@@ -69,7 +69,7 @@ object FuturesApi {
         }
         val result = out.sortedByDescending { it.quoteVolume }
         exchangeCache = System.currentTimeMillis() to result
-        result
+        return result
     }
 
     suspend fun candles(symbol: String, interval: String, limit: Int = 240): List<FuturesCandle> {
