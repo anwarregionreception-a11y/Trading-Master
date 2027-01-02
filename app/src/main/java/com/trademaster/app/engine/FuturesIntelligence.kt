@@ -85,8 +85,8 @@ object FuturesAnalyzer {
             last.close < last.open && last.close < previous.close
         val doubleBottom = supportPivots.size >= 2 && abs(supportPivots.takeLast(2).last() - supportPivots.takeLast(2).first()) <= oneAtr * 0.6
         val doubleTop = resistancePivots.size >= 2 && abs(resistancePivots.takeLast(2).last() - resistancePivots.takeLast(2).first()) <= oneAtr * 0.6
-        val isLong = bullish && (breakoutLong || pullbackLong) && volumeConfirmed && (bullCandle || breakoutLong)
-        val isShort = bearish && (breakoutShort || pullbackShort) && volumeConfirmed && (bearCandle || breakoutShort)
+        val isLong = bullish && (breakoutLong || pullbackLong) && volumeConfirmed
+        val isShort = bearish && (breakoutShort || pullbackShort) && volumeConfirmed
         if (!isLong && !isShort) {
             val why = when {
                 !volumeConfirmed -> "Waiting for 15m volume confirmation"
@@ -103,7 +103,13 @@ object FuturesAnalyzer {
         val risk = abs(entry - stop)
         if (risk <= 0.0 || risk / entry > 0.04)
             return FuturesScanRow(contract, FuturesState.WAIT, note = "Structural stop is too wide or invalid")
-        val target = if (isLong) entry + risk * 2.0 else entry - risk * 2.0
+        // Conservative planning allowance: 0.16% round-trip fees + slippage estimate.
+        // Actual costs vary by VIP tier, maker/taker execution and market conditions.
+        val estimatedRoundTripCost = entry * 0.0016
+        val targetDistance = 2.0 * (risk + estimatedRoundTripCost) + estimatedRoundTripCost
+        val target = if (isLong) entry + targetDistance else entry - targetDistance
+        val netRr = (targetDistance - estimatedRoundTripCost) / (risk + estimatedRoundTripCost)
+        if (netRr < 2.0) return FuturesScanRow(contract, FuturesState.WAIT, note = "Net reward/risk after estimated costs is below 1:2")
         val strategy = linkedMapOf(
             "Trend following" to "CONFIRMED", "Moving averages" to "CONFIRMED",
             "Support / resistance" to "CONFIRMED",
@@ -119,10 +125,10 @@ object FuturesAnalyzer {
             if (isLong) (if (breakoutLong) "15m closed above 1H resistance (breakout confirmation)." else "15m pullback held the trend area and closed bullish.")
             else (if (breakoutShort) "15m closed below 1H support (breakdown confirmation)." else "15m pullback rejected the trend area and closed bearish."),
             "15m volume is " + (last.volume / volAvg).fmt() + "x its prior 20-candle average.",
-            "Stop is beyond structural invalidation with an ATR buffer; target is 2R before costs.",
+            "Stop is beyond structural invalidation with an ATR buffer; target is at least 1:2 after an estimated 0.16% round-trip cost allowance.",
         )
         val spreadPct = facts?.let { if (it.bid > 0 && it.ask > 0) (it.ask - it.bid) / ((it.ask + it.bid) / 2.0) * 100.0 else null }
-        val signal = FuturesSignal(contract.symbol, side, entry, stop, target, 2.0, 1,
+        val signal = FuturesSignal(contract.symbol, side, entry, stop, target, netRr, 1,
             listOf("4H trend", "1H structure", "15m trigger", "Volume"), reasons, strategy,
             contract.lastPrice, contract.quoteVolume, last.openTime, facts?.fundingRate, facts?.openInterest, spreadPct)
         return FuturesScanRow(contract, FuturesState.SIGNAL, signal, "Closed candles only")
