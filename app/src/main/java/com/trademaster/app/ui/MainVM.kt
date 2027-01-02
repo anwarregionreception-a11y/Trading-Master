@@ -385,6 +385,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             val ageExpired = now - record.createdAt >= 24 * 60 * 60 * 1000L
             if (candle == null) {
                 if (ageExpired) record.copy(status = "EXPIRED", closedAt = now) else record
+            } else if (candle.openTime <= record.candleTime) {
+                if (ageExpired) record.copy(status = "EXPIRED", closedAt = now) else record
             } else {
                 val isLong = record.side == "LONG"
                 val stopHit = if (isLong) candle.low <= record.stop else candle.high >= record.stop
