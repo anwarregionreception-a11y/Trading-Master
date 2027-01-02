@@ -44,8 +44,12 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
         }
     }
     val rows = vm.futuresRows
-    val signalRows = rows.filter { it.state == FuturesState.SIGNAL }
+    // Render every row carrying a signal payload, even if its status flag is inconsistent.
+    val signalRows = rows.filter { it.signal != null }
     val signals = signalRows.mapNotNull { it.signal }.sortedByDescending { it.quoteVolume }
+    val flaggedWithoutPayload = rows.count { it.state == FuturesState.SIGNAL && it.signal == null }
+    val payloadWithoutSignalState = rows.count { it.signal != null && it.state != FuturesState.SIGNAL }
+    val errors = rows.count { it.state == FuturesState.ERROR }
     val longs = signals.count { it.side == FuturesSide.LONG }
     val shorts = signals.size - longs
     val waiting = rows.count { it.state == FuturesState.WAIT }
@@ -74,6 +78,13 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
             }
             Spacer(Modifier.height(7.dp))
             T("Signals require 4H trend + 1H structure + closed 15m trigger + volume. No match = NO TRADE.", Hx.dim, 10.sp)
+            if (vm.futuresLastScan > 0 || rows.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                T("SCAN CHECK · ${rows.size} rows | ${signals.size} signal payloads | $waiting WAIT | $errors ERROR", Hx.cyan, 10.sp, bold = true)
+                if (flaggedWithoutPayload > 0 || payloadWithoutSignalState > 0) {
+                    T("Data mismatch: $flaggedWithoutPayload SIGNAL row(s) missing details · $payloadWithoutSignalState signal payload(s) had a non-SIGNAL status. Payloads are still displayed below.", Hx.red, 10.sp)
+                }
+            }
         }
         if (signals.isEmpty() && !vm.futuresBusy && rows.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -94,8 +105,8 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
             item {
                 Spacer(Modifier.height(6.dp))
                 T("TRADE SIGNALS · ${signals.size}", Hx.cyan, 13.sp, bold = true)
-                if (signalRows.size != signals.size) {
-                    T("${signalRows.size - signals.size} signal result(s) arrived without details. Please rescan and check data connection.", Hx.red, 10.sp)
+                if (flaggedWithoutPayload > 0 || payloadWithoutSignalState > 0) {
+                    T("Diagnostics: $flaggedWithoutPayload SIGNAL row(s) without payload · $payloadWithoutSignalState payload(s) with mismatched status.", Hx.amber, 10.sp)
                 }
                 if (signals.isNotEmpty()) T("LONG ${longs}  ·  SHORT ${shorts}  |  Entry, Stop Loss and Take Profit are shown below.", Hx.dim, 10.sp)
             }
@@ -146,6 +157,23 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
                         }
                         if (extras.isNotEmpty()) T(extras.joinToString(" · "), Hx.dim, 9.sp)
                         T("Closed candle: " + SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date(s.candleTime)) + ". Leverage is not a safety guarantee.", Hx.dim, 9.sp)
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
+                T("SCAN DIAGNOSTICS · TOP WAIT / ERROR REASONS", Hx.cyan, 12.sp, bold = true)
+                val reasonGroups = rows.filter { it.state != FuturesState.SIGNAL }
+                    .groupingBy { if (it.note.isBlank()) it.state.name else it.note }
+                    .eachCount().entries.sortedByDescending { it.value }.take(8)
+                if (reasonGroups.isEmpty()) {
+                    T("No WAIT or ERROR rows in this scan.", Hx.dim, 10.sp)
+                } else {
+                    for ((reason, count) in reasonGroups) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            T(reason, Hx.dim, 9.sp, modifier = Modifier.weight(1f))
+                            T(count.toString(), Hx.text, 9.sp, bold = true)
+                        }
                     }
                 }
             }
