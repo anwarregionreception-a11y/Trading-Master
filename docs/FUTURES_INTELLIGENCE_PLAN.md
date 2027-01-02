@@ -129,3 +129,25 @@ Integration / QA:
 
 ## Release gate
 Do not enable a signal as TRADE-READY until it passes 4H / 1H / 15m alignment, volume, freshness, structural stop, net 1:2 reward/risk, liquidity and leverage/liquidation checks. No live execution is in scope for this feature.
+
+
+## Delivery status — 2027-01-02
+
+Implemented on `feature/futures-intelligence-spec`:
+- Binance USDⓈ-M public contract discovery and full eligible USDT perpetual scan.
+- Bounded scan concurrency, closed-candle-only signals, 4H / 1H / 15m analysis, volume confirmation, structural stops and cost-adjusted 1:2 target check.
+- Futures Intelligence dashboard and signal evidence.
+- Defined chart-pattern detectors with tests, plus historical strategy and chart-pattern backtest with in-sample / out-of-sample reporting.
+- Relative-value spread WATCH analysis for up to the 12 highest-quote-volume contracts from the scan. It uses rolling log-price regression, correlation and z-score thresholds. It is explicitly informational and does not construct or execute paired orders.
+- Position sizing calculator using 0.5% illustrative account risk and estimated round-trip costs. The UI shows a clearly labelled 1,000 USDT example; it is not connected to the user's actual demo balance.
+- GitHub Actions verification and debug APK artifact.
+
+Known release limitations — do not treat these as completed:
+- Spread watch is not a validated cointegration strategy; it does not yet model hedge-leg fills, funding on both legs, borrow/maintenance tiers, execution costs per leg or paired stop logic.
+- Position sizing is an example calculator. Actual Binance account equity, symbol filters/lot size, maintenance-margin brackets and liquidation prices are not fetched; the app must not present the 3x margin illustration as a safe leverage recommendation.
+- Signal history persistence and TP/SL/expiry lifecycle tracking are not yet implemented for Futures Intelligence.
+- Pattern backtest is exploratory and needs larger out-of-sample samples and paper observation; it is not proof of profitability.
+- The scanner's 0.16% round-trip cost is an estimate. Configure actual account fees and realistic slippage before relying on net R:R.
+- Demo API key integration remains deferred because this release is signals-only and uses public endpoints.
+
+Release rule: retain signals-only behavior. Do not merge or advertise as production-ready until the remaining limitations above are either implemented and tested or explicitly accepted as out of scope.
