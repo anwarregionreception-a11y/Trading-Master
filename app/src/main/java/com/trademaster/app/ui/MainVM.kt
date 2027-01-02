@@ -20,6 +20,13 @@ import com.trademaster.app.data.ManagedUser
 import com.trademaster.app.data.AuthException
 import com.trademaster.app.data.Binance
 import com.trademaster.app.data.Coin
+import com.trademaster.app.data.FuturesApi
+import com.trademaster.app.data.FuturesCandle
+import com.trademaster.app.engine.FuturesAnalyzer
+import com.trademaster.app.engine.FuturesScanRow
+import com.trademaster.app.engine.FuturesState
+import com.trademaster.app.engine.SpreadAnalyzer
+import com.trademaster.app.engine.SpreadWatch
 import com.trademaster.app.data.LiveKline
 import com.trademaster.app.data.UserInfo
 import com.trademaster.app.engine.Candle
@@ -45,6 +52,8 @@ import com.trademaster.app.engine.Combo
 import com.trademaster.app.engine.Rank
 import com.trademaster.app.engine.Ranking
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,6 +67,7 @@ sealed interface Screen {
     data object Hub : Screen
     data object Overview : Screen
     data object Analysis : Screen
+    data object FuturesIntelligence : Screen
     data object Paper : Screen
     data object DayTrade : Screen
     data object Scanner : Screen
@@ -86,6 +96,12 @@ class ChartState(
     val lastPrice: Double get() = candles.lastOrNull()?.close ?: Double.NaN
     val lastSignal: Signal? get() = result.signals.lastOrNull()
 }
+
+data class FuturesHistoryItem(
+    val symbol: String, val side: String, val entry: Double, val stop: Double, val target: Double,
+    val candleTime: Long, val createdAt: Long, val status: String = "OPEN",
+    val closedAt: Long = 0L, val closePrice: Double = 0.0, val netR: Double? = null,
+)
 
 class MainVM(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf<Screen>(Screen.Login)
@@ -154,6 +170,26 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     var futuresData by mutableStateOf(false)
         private set
 
+    var futuresRows by mutableStateOf<List<FuturesScanRow>>(emptyList())
+        private set
+    var spreadWatches by mutableStateOf<List<SpreadWatch>>(emptyList())
+        private set
+    var futuresHistory by mutableStateOf<List<FuturesHistoryItem>>(emptyList())
+        private set
+    var futuresBusy by mutableStateOf(false)
+        private set
+    var futuresProgress by mutableIntStateOf(0)
+        private set
+    var futuresTotal by mutableIntStateOf(0)
+        private set
+    var futuresErrors by mutableIntStateOf(0)
+        private set
+    var futuresError by mutableStateOf<String?>(null)
+        private set
+    var futuresLastScan by mutableStateOf(0L)
+        private set
+    private var futuresJob: Job? = null
+
     fun chooseDataSource(futures: Boolean) {
         if (futures == futuresData) return
         Binance.chooseSource(getApplication(), futures)
@@ -164,6 +200,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        futuresHistory = loadFuturesHistory()
         Binance.loadSource(getApplication())
         futuresData = Binance.futures
         combos = loadCombos()
@@ -244,6 +281,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun open(s: Screen) {
         if (s !is Screen.Chart) { stopChart(); returnTo = null }
+        if (s != Screen.FuturesIntelligence) futuresJob?.cancel()
         if (s !is Screen.Paper) paperJob?.cancel()
         screen = s
         if (s is Screen.CoinList && coins.isEmpty() && !coinsLoading) loadCoins()
@@ -254,12 +292,13 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         if (s is Screen.DayTrade) { if (coins.isEmpty() && !coinsLoading) loadCoins(); catchUpPaper() }
         if (s is Screen.Bot) bot.load()
         if (s is Screen.Analysis) { if (coins.isEmpty() && !coinsLoading) loadCoins(); loadAnalysis() }
+        if (s is Screen.FuturesIntelligence) scanFutures()
         if (s is Screen.Chart) startChart(s.strategyId, s.symbol, chart.interval.takeIf { chart.symbol == s.symbol } ?: "15m")
     }
 
     fun back() {
         when (val s = screen) {
-            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records, Screen.DayTrade -> open(Screen.Hub)
+            Screen.Admin, Screen.Alerts, Screen.Overview, Screen.Analysis, Screen.FuturesIntelligence, Screen.Paper, Screen.Scanner, Screen.Bot, Screen.Backtest, Screen.Patterns, Screen.Records, Screen.DayTrade -> open(Screen.Hub)
             Screen.Forex, Screen.Quotex, Screen.Terminal -> open(Screen.Market)
             Screen.Hub -> open(Screen.Market)
             is Screen.Chart -> returnTo?.let { r -> open(r) } ?: open(Screen.CoinList(s.strategyId))
@@ -309,6 +348,126 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun loadFuturesHistory(): List<FuturesHistoryItem> = try {
+        val arr = JSONArray(prefs.getString("futures_history", "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            FuturesHistoryItem(
+                o.getString("symbol"), o.getString("side"), o.getDouble("entry"), o.getDouble("stop"),
+                o.getDouble("target"), o.getLong("candleTime"), o.getLong("createdAt"),
+                o.optString("status", "OPEN"), o.optLong("closedAt"), o.optDouble("closePrice"),
+                if (o.isNull("netR")) null else o.optDouble("netR"),
+            )
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private fun saveFuturesHistory(items: List<FuturesHistoryItem>) {
+        val arr = JSONArray()
+        for (r in items) {
+            val o = JSONObject()
+            o.put("symbol", r.symbol); o.put("side", r.side); o.put("entry", r.entry)
+            o.put("stop", r.stop); o.put("target", r.target); o.put("candleTime", r.candleTime)
+            o.put("createdAt", r.createdAt); o.put("status", r.status); o.put("closedAt", r.closedAt)
+            o.put("closePrice", r.closePrice); o.put("netR", r.netR ?: JSONObject.NULL)
+            arr.put(o)
+        }
+        prefs.edit().putString("futures_history", arr.toString()).apply()
+    }
+
+    /** Local paper signal journal. A candle touching both stop and target is conservatively recorded as SL. */
+    private fun updateFuturesHistory(rows: List<FuturesScanRow>, latest: Map<String, FuturesCandle>) {
+        val now = System.currentTimeMillis()
+        val updated = futuresHistory.map { record ->
+            if (record.status != "OPEN") return@map record
+            val candle = latest[record.symbol]
+            val risk = kotlin.math.abs(record.entry - record.stop)
+            if (risk <= 0.0) return@map record
+            val ageExpired = now - record.createdAt >= 24 * 60 * 60 * 1000L
+            if (candle == null) {
+                if (ageExpired) record.copy(status = "EXPIRED", closedAt = now) else record
+            } else if (candle.openTime <= record.candleTime) {
+                if (ageExpired) record.copy(status = "EXPIRED", closedAt = now) else record
+            } else {
+                val isLong = record.side == "LONG"
+                val stopHit = if (isLong) candle.low <= record.stop else candle.high >= record.stop
+                val targetHit = if (isLong) candle.high >= record.target else candle.low <= record.target
+                val candleExpired = candle.openTime - record.candleTime >= 24 * 60 * 60 * 1000L
+                when {
+                    stopHit -> record.copy(status = "SL", closedAt = candle.openTime, closePrice = record.stop, netR = -1.0)
+                    targetHit -> {
+                        val reward = kotlin.math.abs(record.target - record.entry)
+                        val cost = record.entry * 0.0016
+                        record.copy(status = "TP", closedAt = candle.openTime, closePrice = record.target,
+                            netR = (reward - cost) / (risk + cost))
+                    }
+                    ageExpired || candleExpired -> record.copy(status = "EXPIRED", closedAt = now)
+                    else -> record
+                }
+            }
+        }.toMutableList()
+        val keys = updated.map { Triple(it.symbol, it.side, it.candleTime) }.toMutableSet()
+        for (row in rows) {
+            val signal = row.signal ?: continue
+            val key = Triple(signal.symbol, signal.side.name, signal.candleTime)
+            if (key in keys) continue
+            updated.add(FuturesHistoryItem(signal.symbol, signal.side.name, signal.entry, signal.stop,
+                signal.target, signal.candleTime, now))
+            keys.add(key)
+        }
+        futuresHistory = updated.sortedByDescending { it.createdAt }.take(200)
+        saveFuturesHistory(futuresHistory)
+    }
+
+    fun scanFutures() {
+        if (futuresBusy) return
+        futuresJob?.cancel()
+        futuresBusy = true; futuresError = null; futuresProgress = 0; futuresTotal = 0; futuresErrors = 0
+        val collected = java.util.Collections.synchronizedList(ArrayList<FuturesScanRow>())
+        futuresJob = viewModelScope.launch {
+            try {
+                val universe = FuturesApi.contracts()
+                futuresTotal = universe.size
+                val spreadSymbols = universe.take(12).map { it.symbol }.toSet()
+                val spreadCandles = java.util.Collections.synchronizedMap(HashMap<String, List<FuturesCandle>>())
+                val latest15m = java.util.Collections.synchronizedMap(HashMap<String, FuturesCandle>())
+                FuturesApi.scanUniverse(universe, { done, total -> futuresProgress = done; futuresTotal = total }) { contract ->
+                    try {
+                        coroutineScope {
+                            val h4 = async { FuturesApi.candles(contract.symbol, "4h", 220) }
+                            val h1 = async { FuturesApi.candles(contract.symbol, "1h", 140) }
+                            val m15 = async { FuturesApi.candles(contract.symbol, "15m", 120) }
+                            val four = h4.await(); val hour = h1.await(); val fifteen = m15.await()
+                            if (contract.symbol in spreadSymbols) spreadCandles[contract.symbol] = four
+                            latest15m[contract.symbol] = fifteen.last()
+                            var row = FuturesAnalyzer.analyze(contract, four, hour, fifteen)
+                            if (row.state == FuturesState.SIGNAL) {
+                                val facts = try { FuturesApi.facts(contract.symbol) } catch (_: Exception) { null }
+                                row = FuturesAnalyzer.analyze(contract, four, hour, fifteen, facts)
+                            }
+                            collected.add(row)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { futuresErrors += 1; collected.add(FuturesScanRow(contract, FuturesState.ERROR, note = "Market data request failed")) }
+                    futuresRows = synchronized(collected) { collected.toList() }
+                }
+                futuresLastScan = System.currentTimeMillis()
+                futuresRows = synchronized(collected) { collected.toList() }
+                updateFuturesHistory(futuresRows, synchronized(latest15m) { latest15m.toMap() })
+                val pairRows = ArrayList<SpreadWatch>()
+                val snapshots = synchronized(spreadCandles) { spreadCandles.toMap() }
+                val candidates = snapshots.entries.toList()
+                for (i in candidates.indices) for (j in i + 1 until candidates.size) {
+                    val a = candidates[i]; val b = candidates[j]
+                    try {
+                        SpreadAnalyzer.analyze(a.key, a.value, b.key, b.value)?.let { pairRows.add(it) }
+                    } catch (_: Exception) {}
+                }
+                spreadWatches = pairRows.sortedByDescending { kotlin.math.abs(it.zScore) }.take(10)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { futuresError = e.message ?: "Could not scan Binance Futures market data" }
+            finally { futuresBusy = false }
+        }
+    }
     // ---- paper (practice) trading ----
     var paper by mutableStateOf(PaperAccount())
         private set
