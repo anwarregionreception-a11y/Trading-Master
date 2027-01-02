@@ -46,7 +46,7 @@ fun FuturesIntelligenceScreen(vm: MainVM) {
     val rows = vm.futuresRows
     val signalRows = rows.filter { it.state == FuturesState.SIGNAL }
     val signals = signalRows.mapNotNull { it.signal }.sortedByDescending { it.quoteVolume }
-    val longs = signals.count { it.signal?.side == FuturesSide.LONG }
+    val longs = signals.count { it.side == FuturesSide.LONG }
     val shorts = signals.size - longs
     val waiting = rows.count { it.state == FuturesState.WAIT }
     val stamp = if (vm.futuresLastScan > 0) SimpleDateFormat("dd MMM, HH:mm:ss", Locale.US).format(Date(vm.futuresLastScan)) else "Not scanned yet"
