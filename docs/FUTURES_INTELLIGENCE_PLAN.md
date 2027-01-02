@@ -145,7 +145,7 @@ Implemented on `feature/futures-intelligence-spec`:
 Known release limitations — do not treat these as completed:
 - Spread watch is not a validated cointegration strategy; it does not yet model hedge-leg fills, funding on both legs, borrow/maintenance tiers, execution costs per leg or paired stop logic.
 - Position sizing is an example calculator. Actual Binance account equity, symbol filters/lot size, maintenance-margin brackets and liquidation prices are not fetched; the app must not present the 3x margin illustration as a safe leverage recommendation.
-- Signal history persistence and TP/SL/expiry lifecycle tracking are not yet implemented for Futures Intelligence.
+- A local on-device paper signal journal now persists up to 200 records and tracks TP / SL / 24-hour expiry from later closed 15m candles; it is not cloud-synced and may miss an intermediate touch if the app is not scanning during that candle.
 - Pattern backtest is exploratory and needs larger out-of-sample samples and paper observation; it is not proof of profitability.
 - The scanner's 0.16% round-trip cost is an estimate. Configure actual account fees and realistic slippage before relying on net R:R.
 - Demo API key integration remains deferred because this release is signals-only and uses public endpoints.
