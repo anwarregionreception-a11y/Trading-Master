@@ -3,10 +3,11 @@ name: Futures Intelligence CI
 on:
   push:
     branches:
+      - main
       - feature/futures-intelligence-spec
 
 concurrency:
-  group: futures-intelligence-ci
+  group: futures-intelligence-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
